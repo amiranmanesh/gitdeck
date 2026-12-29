@@ -156,3 +156,70 @@ test("nothing to review on a clean repository", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Write message" })).toBeDisabled();
   await expect(page.getByRole("button", { name: /Review changes/ })).toBeDisabled();
 });
+
+test("add an ACP provider, sign in, use it and remove it", async ({ page }, info) => {
+  writeFileSync("/tmp/gitdeck-e2e/acp/signed-out", "");
+  const r = await dirtyRepo("aiacp");
+  await open(page, r.id, "changes");
+  await chip(page).click();
+  await page.getByRole("menuitem", { name: "AI settings…" }).click();
+  const dlg = page.getByRole("dialog", { name: "AI settings" });
+  await dlg.getByRole("button", { name: "Add Antigravity" }).click();
+  const row = dlg.locator('[data-provider="antigravity"]');
+  await expect(row).toContainText("Not signed in");
+  await expect(row.locator("code")).toHaveText("agy login");
+  await shot(page, info, "ai-provider-signed-out");
+  await expectNoHorizontalOverflow(page);
+  await expectControlsOnScreen(page, ".settings");
+
+  await row.getByRole("button", { name: "Sign in" }).click();
+  await expect(row).toContainText("Ready, version 7.7.7");
+  await dlg.getByRole("combobox", { name: "Provider", exact: true }).selectOption({ label: "Antigravity" });
+  await dlg.getByRole("combobox", { name: "Model", exact: true }).selectOption({ label: "Gemini Fake Pro" });
+  await shot(page, info, "ai-provider-ready");
+  await dlg.getByRole("button", { name: "Save" }).click();
+  await expect(chip(page)).toContainText("Antigravity · Gemini Fake Pro");
+  await page.getByRole("button", { name: "Write message" }).click();
+  await expect(page.getByRole("textbox", { name: "Commit message" })).toHaveValue("docs: written over acp (gemini-fake-pro, low, default, no)");
+  // the review context can be drafted with an added provider too
+  const draft = await fetch(`${BASE}/api/repos/${r.id}/context/generate`, { method: "POST", headers: H, body: JSON.stringify({ provider: "antigravity", model: "" }) });
+  expect(draft.status).toBe(200);
+  expect((await draft.json()).providerId).toBe("antigravity");
+
+  await chip(page).click();
+  await page.getByRole("menuitem", { name: "AI settings…" }).click();
+  await row.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("dialog", { name: "Remove Antigravity?" }).getByRole("button", { name: "Remove" }).click();
+  await expect(row).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dlg).toHaveCount(0);
+  await expect(chip(page)).toContainText("Auto");
+});
+
+test("add a custom ACP command that does not work", async ({ page }) => {
+  const r = await dirtyRepo("aicustom");
+  await open(page, r.id, "changes");
+  // the list asked for when the window opens arrives only after the provider was added
+  let release = () => {};
+  const gate = new Promise<void>((res) => (release = res));
+  await page.route("**/api/ai/providers?refresh=1", async (route) => {
+    const old = await route.fetch();
+    await gate;
+    await route.fulfill({ response: old });
+  }, { times: 1 });
+  await chip(page).click();
+  await page.getByRole("menuitem", { name: "AI settings…" }).click();
+  const dlg = page.getByRole("dialog", { name: "AI settings" });
+  await dlg.getByRole("button", { name: "Another tool that speaks ACP" }).click();
+  await dlg.getByLabel("Name", { exact: true }).fill("My tool");
+  await dlg.getByLabel(/Command that starts it/).fill("no-such-tool acp");
+  const added = page.waitForResponse((x) => x.url().endsWith("/api/ai/agents") && x.request().method() === "POST");
+  await dlg.getByRole("button", { name: "Add provider" }).click();
+  await added;
+  release();
+  const row = dlg.getByRole("listitem").filter({ hasText: "My tool" });
+  await expect(row).toContainText("no-such-tool was not found on this Mac");
+  await row.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("dialog", { name: "Remove My tool?" }).getByRole("button", { name: "Remove" }).click();
+  await expect(row).toHaveCount(0);
+});

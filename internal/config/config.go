@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,6 +36,8 @@ type Config struct {
 	Layout     Layout      `json:"layout"`
 	// DocsOff holds the repositories (by registry id) whose project docs are not sent to the AI.
 	DocsOff map[string]bool `json:"docsOff,omitempty"`
+
+	Connections []Connection `json:"connections,omitempty"`
 
 	mu   sync.Mutex
 	path string
@@ -141,7 +144,7 @@ func Load(home string) (*Config, error) {
 func (c *Config) saveLocked() error {
 	out := c
 	if c.overridden {
-		cp := &Config{Bind: c.storedBind, Port: c.storedPort, Token: c.Token, Workspaces: c.Workspaces, AI: c.AI, Layout: c.Layout, DocsOff: c.DocsOff}
+		cp := &Config{Bind: c.storedBind, Port: c.storedPort, Token: c.Token, Workspaces: c.Workspaces, AI: c.AI, Layout: c.Layout, DocsOff: c.DocsOff, Connections: c.Connections}
 		out = cp
 	}
 	b, err := json.MarshalIndent(out, "", "  ")
@@ -342,15 +345,34 @@ func (c *Config) RemoveWorkspace(id string) (bool, error) {
 	return false, nil
 }
 
-// AISettings choose how the local Claude / Codex CLIs are used. Nothing here is
-// a secret: the CLIs keep their own logins.
+// AISettings choose how the local AI tools are used. Nothing here is a secret:
+// the tools keep their own logins.
 type AISettings struct {
-	Provider   string `json:"provider"`   // "" = first one that is installed and signed in, "claude" or "codex"
-	Model      string `json:"model"`      // "" = the CLI's own default
-	Lang       string `json:"lang"`       // "en" or "fa"
-	Style      string `json:"style"`      // commit message style: "auto", "conventional" or "plain"
-	ClaudePath string `json:"claudePath"` // optional absolute path overrides
-	CodexPath  string `json:"codexPath"`
+	Provider   string    `json:"provider"`   // "" = first one that is ready, "claude", "codex" or the id of an agent below
+	Model      string    `json:"model"`      // "" = the tool's own default
+	Lang       string    `json:"lang"`       // "en" or "fa"
+	Style      string    `json:"style"`      // commit message style: "auto", "conventional" or "plain"
+	ClaudePath string    `json:"claudePath"` // optional absolute path overrides
+	CodexPath  string    `json:"codexPath"`
+	Agents     []AIAgent `json:"agents,omitempty"` // added by the user, spoken to over ACP
+}
+
+// AIAgent is a command line tool that speaks the Agent Client Protocol. Ready,
+// Hint, Version and Models remember the last check, so listing starts no process.
+type AIAgent struct {
+	ID      string    `json:"id"`
+	Name    string    `json:"name"`
+	Command []string  `json:"command"`
+	Ready   bool      `json:"ready"`
+	Hint    string    `json:"hint,omitempty"`
+	Version string    `json:"version,omitempty"`
+	Models  []AIModel `json:"models,omitempty"`
+}
+
+// AIModel is one model an agent offered.
+type AIModel struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // AISettings returns a copy of the AI settings with defaults filled in.
@@ -358,6 +380,7 @@ func (c *Config) AISettings() AISettings {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	a := c.AI
+	a.Agents = slices.Clone(a.Agents)
 	if a.Lang == "" {
 		a.Lang = "en"
 	}
@@ -369,8 +392,16 @@ func (c *Config) AISettings() AISettings {
 
 // SetAI stores new AI settings (the caller validates them).
 func (c *Config) SetAI(a AISettings) error {
+	return c.UpdateAI(func(cur *AISettings) { *cur = a })
+}
+
+// UpdateAI changes the AI settings in one step, so parallel changes are not lost.
+func (c *Config) UpdateAI(fn func(*AISettings)) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	a := c.AI
+	a.Agents = slices.Clone(a.Agents)
+	fn(&a)
 	c.AI = a
 	return c.saveLocked()
 }
@@ -394,5 +425,46 @@ func (c *Config) SetSendDocs(repo string, send bool) error {
 		}
 		c.DocsOff[repo] = true
 	}
+	return c.saveLocked()
+}
+
+// Connection is a signed-in account on a Git server. The token is not here: it
+// lives in the macOS keychain under the connection id.
+type Connection struct {
+	ID     string `json:"id"`
+	Kind   string `json:"kind"`   // "github" or "gitlab"
+	URL    string `json:"url"`    // server address, e.g. https://gitlab.example.com
+	Login  string `json:"login"`  // user name on that server
+	Name   string `json:"name"`   // display name
+	Method string `json:"method"` // "token" or "cli" (gh / glab keeps the login)
+	UseGit bool   `json:"useGit"` // answer git's credential question for this server
+}
+
+// ConnectionList returns a copy of the connected accounts.
+func (c *Config) ConnectionList() []Connection {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.Connections)
+}
+
+// PutConnection adds a connection or replaces the one with the same id.
+func (c *Config) PutConnection(n Connection) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	list := slices.Clone(c.Connections)
+	if i := slices.IndexFunc(list, func(x Connection) bool { return x.ID == n.ID }); i >= 0 {
+		list[i] = n
+	} else {
+		list = append(list, n)
+	}
+	c.Connections = list
+	return c.saveLocked()
+}
+
+// RemoveConnection forgets an account.
+func (c *Config) RemoveConnection(id string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.Connections = slices.DeleteFunc(slices.Clone(c.Connections), func(x Connection) bool { return x.ID == id })
 	return c.saveLocked()
 }

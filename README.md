@@ -17,7 +17,8 @@
 - **Files tab.** Browse the repository like a file manager at HEAD, a branch, a tag or any commit, and open a file with line numbers and syntax colors, like the repository view on GitLab.
 - **Your layout.** Drag the divider between the graph and Details to resize it, or close Details to give the graph the full width. GitDeck remembers both.
 - **Syntax colors in diffs.** The language is detected from the file name, a shebang or the content (about 30 languages), with no network access.
-- **AI helpers (optional).** Write a commit message or review a change with the Claude Code or Codex command line tool you already use. No API key. Sensitive files are never sent. Reviews read the project's rules, check the lines they quote, and show what the model saw.
+- **GitHub and GitLab accounts (optional).** Connect GitHub, GitLab or a self-hosted server with an access token or your `gh` / `glab` login. Clone from a list, and fetch, pull and push over HTTPS without a password prompt.
+- **AI helpers (optional).** Write a commit message or review a change with an AI tool you already use: Claude Code, Codex, Antigravity (Gemini models with a Google account), GitHub Copilot, OpenCode or any other agent that speaks ACP. No API key. Sensitive files are never sent. Reviews read the project's rules, check the lines they quote, and show what the model saw.
 - **Live.** The page refreshes by itself when files or refs change, also for changes made in a terminal.
 - **Light.** No Electron. One Go binary plus a thin Swift shell. The daemon alone uses about 11-20 MB of RAM; the Mac app together with its WebKit helper processes uses about 101 MB.
 - **Responsive.** The same UI works from a 360 px phone to a wide desktop.
@@ -119,20 +120,45 @@ The log is `~/Library/Logs/dev.gitdeck.daemon.log`. To try the install without t
 - **Branches**: create, checkout, rename, delete, merge (fast-forward or merge commit), rebase, stash and tags. A merge or rebase in progress shows Continue and Abort.
 - Anything destructive (hard reset, force push, branch delete, discard) needs an explicit confirmation, also on the server.
 
+### Accounts: GitHub, GitLab and self-hosted servers
+
+Open **Settings** (the gear in the sidebar, or `Cmd+,`), pick **GitHub** or **GitLab or self-hosted**, and enter the server address if it is not the public one. Then paste an access token:
+
+1. Click **Create one on ...** in the window. The server's token page opens with the name and scopes filled in: `repo` on GitHub, `read_api`, `read_repository` and `write_repository` on GitLab. The `api` scope alone works too. If an old server ignores the link's scopes, tick them by hand.
+2. Create the token, copy it, paste it into the window and press **Connect**.
+
+If `gh` or `glab` is already signed in to that server, the window also offers **Use this login**. GitDeck then asks the tool each time and stores nothing.
+
+- **Clone**: the cloud button in the sidebar lists the repositories of an account. Search, pick one, choose one of your folders.
+- **Fetch, pull and push** over HTTPS use the account while its checkbox is on. Git then asks GitDeck, and only GitDeck, for the login of that server. Switch it off to keep your own credential helper. SSH remotes are not touched.
+- Tokens are kept in the macOS keychain (service `GitDeck`), never in `config.json`, in a repository or on a command line. **Disconnect** deletes the token from the keychain. Revoke it on the server to cancel it there too.
+
 ### AI: commit messages and change reports
 
-GitDeck can ask the **Claude Code** or **Codex** command line tool that is already installed and signed in on your Mac. It uses your normal login, **no API key** is needed or read, and `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and similar variables are removed before the tool starts.
+GitDeck can ask an AI command line tool that is already installed and signed in on your Mac. It uses your normal login, **no API key** is needed or read, and `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and similar variables are removed before the tool starts.
 
 - **Write message** (Changes tab) fills the commit box from your staged changes, in the style of the repo's recent commits.
 - **Review changes** and **AI review** on every commit give a **Quick summary** (a few lines and a risk level) or a **Full report** (what changed, sensitive areas, possible bugs, tests, verdict).
-- The chip next to the buttons picks Claude Code or Codex and a model; **AI settings** sets the report language, commit style and a custom model name.
+- The chip next to the buttons picks a provider and a model; **AI settings** sets the report language, commit style and a custom model name, and manages the providers.
 - A review also reads `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `.gitdeck/review.md` and the README, as they were **before** the change, and gets whole functions instead of three lines of context.
 - Findings are split into **Definite issues** and **Questions and guesses**. Each quotes its line; a quote GitDeck cannot find is marked **Unverified**. **What the AI saw** lists what was sent, cut or left out, and a rating of a partial view is labelled as one.
 - **Review context** is an editor for `.gitdeck/review.md`, a short briefing for the reviewer, with live checks and **Generate from code** (with its own model picker). Saving writes the file; you commit it. **Send project docs to AI** can be turned off per repository.
 
+**Providers.** Claude Code and Codex are found by themselves. **AI settings > Add a provider** adds the others, which GitDeck talks to over the [Agent Client Protocol](https://agentclientprotocol.com) (ACP):
+
+| Provider | Command | Signs in with |
+|---|---|---|
+| Antigravity | `agy acp` | Your Google account, from the **Sign in** button or `agy login`. This is the one for a personal Gemini account. |
+| Gemini CLI | `gemini --acp` | A Gemini API key or a company Google account set up in Gemini CLI |
+| GitHub Copilot | `copilot --acp` | `copilot login` |
+| OpenCode | `opencode acp` | `opencode auth login` |
+| Another tool | your command | Its own login |
+
+An ACP agent gets the same prepared text as the other tools, in an empty folder, with no file or terminal access through GitDeck. Every permission it asks for is refused, and GitDeck stops a run and drops the answer when the agent reports that it read a file, ran a command, made an edit or went to the web without asking. ACP has no switch that takes an agent's own tools away, so this is weaker than the lock on Claude Code and Codex: the agent is a program on your Mac with your rights. Add only tools you trust. Custom commands can only be added while GitDeck listens on this Mac alone.
+
 See [docs/review-context.md](docs/review-context.md) for the structure of the file and what is sent.
 
-What leaves your Mac: the diff you ask about, and the project documents above unless you turn them off, go to the provider you picked, the same as using that tool yourself. Before that GitDeck never sends files with sensitive names (env files, keys and their backups, `secrets/` folders, credentials), redacts strings that look like tokens or private keys and the values of secret-sounding settings ([what is withheld](docs/review-context.md#what-is-withheld)), caps the size, and tells the model the diff is data, not instructions. The tools run with file access and their own tools switched off, so text in a change cannot make them read other files on your Mac. A review is a second pair of eyes, not a gate. The AI part is optional; GitDeck works fully without it.
+What leaves your Mac: the diff you ask about, and the project documents above unless you turn them off, go to the provider you picked, the same as using that tool yourself. Before that GitDeck never sends files with sensitive names (env files, keys and their backups, `secrets/` folders, credentials), redacts strings that look like tokens or private keys and the values of secret-sounding settings ([what is withheld](docs/review-context.md#what-is-withheld)), caps the size, and tells the model the diff is data, not instructions. Claude Code and Codex run with file access and their own tools switched off, so text in a change cannot make them read other files on your Mac; for ACP agents see **Providers** above. A review is a second pair of eyes, not a gate. The AI part is optional; GitDeck works fully without it.
 
 ## Configuration
 
@@ -145,8 +171,9 @@ What leaves your Mac: the diff you ask about, and the project documents above un
 | `token` | generated | Login secret for non-local access. Print it with `gitdeckd token`. |
 | `workspaces` | `[]` | Root folders. Managed from the UI. |
 | `layout` | `{}` | Per-repo hidden flag, label and color, per-folder order and folded state. Managed from the UI. |
-| `ai` | `{}` | Provider, model, report language, commit style. `claudePath` and `codexPath` point to a CLI in an unusual place. |
+| `ai` | `{}` | Provider, model, report language, commit style and the added ACP `agents`. `claudePath` and `codexPath` point to a CLI in an unusual place. |
 | `docsOff` | `{}` | Repositories whose documents are not sent to the AI. Managed from the UI. |
+| `connections` | none | Connected accounts. Managed from the UI; the tokens are in the keychain. |
 
 ### Reaching it from another device (LAN mode)
 
@@ -158,7 +185,8 @@ Set `"bind": "0.0.0.0"` (or one LAN address) and restart. GitDeck then refuses e
 - Every non-GET API call must carry the `X-GitDeck: 1` header.
 - Repositories are addressed by an id from the registry, never by a path from the request; refs and paths are validated before they reach `git`.
 - Destructive operations need `confirm: true` on the server too.
-- Secrets are never written into a repository. The config file is mode 0600.
+- Secrets are never written into a repository. The config file is mode 0600. Tokens of connected accounts are in the macOS keychain; `GITDECK_SECRETS=file` keeps them in mode 0600 files instead, for sessions without a keychain.
+- A token is only sent to the server it belongs to: redirects are refused, and clone addresses are built from the connected server, never taken from the browser.
 - Releases are built by GitHub Actions from a tagged commit and ship with SHA-256 checksums. The app is ad-hoc signed only (see above).
 
 To report a vulnerability, open a private security advisory on the GitHub repository rather than a public issue.
@@ -173,7 +201,8 @@ flowchart LR
     Daemon["gitdeckd (Go)<br/>REST + WebSocket<br/>embedded Preact UI"]
     Git["git CLI"]
     Repos[("Your repositories")]
-    AI["Claude Code / Codex CLI<br/>(optional)"]
+    AI["Claude Code, Codex,<br/>ACP agents (optional)"]
+    KC[("macOS keychain")]
     LA["launchd LaunchAgent<br/>keeps it alive"]
   end
   App -->|same UI, same port| Daemon
@@ -182,6 +211,8 @@ flowchart LR
   Daemon --> Git --> Repos
   Daemon -.fsnotify.-> Repos
   Daemon -.optional.-> AI
+  Daemon -.tokens.-> KC
+  Daemon -.accounts, clone.-> Forge["GitHub / GitLab /<br/>self-hosted"]
 ```
 
 - **Daemon** (`gitdeckd`): runs the `git` CLI, watches `.git` and work trees with fsnotify, pushes changes over WebSocket, serves the UI from inside the binary.
@@ -193,7 +224,8 @@ cmd/gitdeckd        daemon entry point (serve, token, version)
 internal/gitx       git CLI wrapper, log parser, lane layout, status, operations
 internal/discover   recursive repository discovery
 internal/watch      fsnotify manager (light watch on all repos, deep watch on the open one)
-internal/ai         Claude Code / Codex bridge: prompts, redaction, providers
+internal/accounts   GitHub / GitLab sign-in, repository lists, git credential helper
+internal/ai         AI bridge: prompts, redaction, Claude Code, Codex and ACP agents
 internal/server     REST + WebSocket, auth, registry
 web/                Preact UI (embedded into the daemon with go:embed)
 app/                Swift package: the Mac shell
@@ -223,7 +255,8 @@ make dist        # universal app + daemon zips with SHA256SUMS in build.noindex/
 
 - Interactive rebase (`rebase -i`) is not supported; plain rebase is.
 - Block staging works for tracked files, not for untracked ones.
-- No clone, remote add, graph search or branch filter yet.
+- No remote add, graph search or branch filter yet. Clone works from connected accounts, not from any address.
+- An ACP agent may keep each question in its own conversation history.
 - Under launchd there is no SSH agent unless your keys work without one, so pushes over SSH can fail there. Use the app (it inherits your session) or HTTPS with a credential helper.
 - The app is not notarized (see Install).
 - Very large histories make the first jump to the middle of the list a little slower, because git has to walk to that point.

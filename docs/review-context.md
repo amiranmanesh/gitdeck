@@ -117,11 +117,13 @@ At most 40 files, 8 KB each, 90 KB in total, with the same withholding and redac
 
 ## What the AI tools may do
 
-The prompt holds everything the model is allowed to see. GitDeck starts both command line tools with their tools switched off or locked in:
+The prompt holds everything the model is allowed to see. GitDeck starts Claude Code and Codex with their tools switched off or locked in:
 
 - **Claude Code**: no tools, `@path` mentions in the text are not expanded into file contents, and reads outside an empty working folder are blocked.
 - **Codex**: a permission profile that cannot read the disk outside its empty working folder, your `~/.codex` settings ignored, and MCP servers, apps, plugins and hooks switched off.
 
-A change under review is untrusted text. Without these limits a line in a diff could make a tool read a file from your Mac and send it to the provider. `internal/ai/sandbox_test.go` checks the arguments on every run; `GITDECK_REAL_CLI=1 go test ./internal/ai -run Real` plants a canary file and asks the installed tools for it (this uses your own subscription).
+**ACP agents** (Antigravity, Gemini CLI, GitHub Copilot, OpenCode, custom commands) have no such switch in the protocol. GitDeck starts them in the same empty folder, offers no file or terminal access, refuses every permission they ask for, and stops the run without showing an answer when they report a tool that ran without asking. This depends on what the agent reports, so it is a weaker guarantee: use Claude Code or Codex for changes from people you do not trust.
+
+A change under review is untrusted text. Without these limits a line in a diff could make a tool read a file from your Mac and send it to the provider. `internal/ai/sandbox_test.go` checks the arguments on every run; `GITDECK_REAL_CLI=1 go test ./internal/ai -run Real` plants a canary file and asks the installed tools (Claude Code, Codex and Antigravity) for it (this uses your own subscription).
 
 Two consequences: a custom `model_provider` in `~/.codex/config.toml` is not used (only `model` is read), and a Codex release too old to know these options refuses to run instead of running without them. Claude Code still loads your own user settings, including your hooks.

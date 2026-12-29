@@ -1,8 +1,9 @@
 import { signal } from "@preact/signals";
+import { settingsTab } from "./accounts";
 import { api, ApiError } from "./api";
 import { currentId, toast as runOpToast } from "./store";
 import type { AiInfo, AiProvider, AiRequest, AiResult, AiSettings } from "./types";
-import { ask, openMenuFor, type MenuItem } from "./ui";
+import { openMenuFor, type MenuItem } from "./ui";
 
 /** The repository whose review context editor is open, or "". */
 export const contextFor = signal("");
@@ -16,9 +17,10 @@ export const aiInfoError = signal("");
 
 let loading: Promise<void> | null = null;
 
-/** Loads which CLIs are installed and signed in (cached by the daemon for ~45 s). */
+/** Loads which AI tools are installed and signed in (cached by the daemon for ~45 s). */
 export function loadAi(force = false): Promise<void> {
-  if (loading) return loading;
+  // an answer that is already on its way can be older than the change that asks for a new one
+  if (loading) return force ? loading.then(() => loading ?? loadAi(true)) : loading;
   if (aiInfo.value && !force) return Promise.resolve();
   loading = api
     .aiProviders(force)
@@ -80,10 +82,13 @@ export async function openModelMenu(el: Element) {
         continue;
       }
       items.push({ label: p.name, disabled: true, hint: p.version });
-      for (const m of p.models) {
+      // an ACP agent can offer hundreds of models; the rest is under AI settings
+      const shown = p.models.filter((m, i) => !p.acp || i < 6 || (s.provider === p.id && s.model === m.id));
+      for (const m of shown) {
         const on = s.provider === p.id && s.model === m.id;
         items.push({ label: (on ? "✓ " : "   ") + m.name, onClick: () => saveSettings({ ...s, provider: p.id, model: m.id }) });
       }
+      if (shown.length < p.models.length) items.push({ label: "   More models…", onClick: openAiSettings });
     }
     items.push({ sep: true, label: "" });
   }
@@ -93,44 +98,8 @@ export async function openModelMenu(el: Element) {
   openMenuFor(el, items);
 }
 
-export async function openAiSettings() {
-  await loadAi(true);
-  const info = aiInfo.value;
-  if (!info) {
-    runOpToast("err", "Could not read the AI settings", aiInfoError.value);
-    return;
-  }
-  const s = info.settings;
-  const options = [{ value: "|", label: "Auto: first ready tool, its default model" }];
-  let known = s.provider === "";
-  for (const p of info.providers) {
-    const tag = ready(p) ? "" : p.installed ? " (not signed in)" : " (not installed)";
-    for (const m of p.models) {
-      options.push({ value: `${p.id}|${m.id}`, label: `${p.name}${tag} · ${m.name}` });
-      if (s.provider === p.id && s.model === m.id) known = true;
-    }
-  }
-  const custom = !known && s.provider ? s.model : "";
-  const v = await ask({
-    title: "AI settings",
-    message: "GitDeck talks to the Claude Code or Codex command line tool that is already signed in on this Mac. No API key is needed. The changes you ask about are sent to the provider you pick, never files like .env or keys. Reviews also send the project's docs (README, AGENTS.md and similar) unless you turn that off under Review context.",
-    submit: "Save",
-    fields: [
-      { name: "pick", label: "Provider and model", type: "select", value: `${s.provider}|${known ? s.model : ""}`, options },
-      { name: "custom", label: "Other model name (optional)", type: "text", value: custom, placeholder: "for example claude-opus-5-6", hint: "Overrides the model above for the chosen provider." },
-      { name: "lang", label: "Report language", type: "select", value: s.lang, options: [{ value: "en", label: "English" }, { value: "fa", label: "Persian (فارسی), code terms stay in English" }] },
-      { name: "style", label: "Commit message style", type: "select", value: s.style, options: [{ value: "auto", label: "Follow this repository's recent commits" }, { value: "conventional", label: "Conventional Commits (feat: fix: ...)" }, { value: "plain", label: "Plain sentence" }] },
-    ],
-  });
-  if (!v) return;
-  const [provider, model] = String(v.pick).split("|") as [AiSettings["provider"], string];
-  const customModel = String(v.custom ?? "").trim();
-  if (customModel && !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$/.test(customModel)) {
-    runOpToast("err", "That model name is not valid", "Use letters, digits and . _ : / - only.");
-    return;
-  }
-  const ok = await saveSettings({ provider, model: customModel && provider ? customModel : model, lang: v.lang as AiSettings["lang"], style: v.style as AiSettings["style"] });
-  if (ok) runOpToast("ok", "AI settings saved", modelLabel(aiInfo.value));
+export function openAiSettings() {
+  settingsTab.value = "ai";
 }
 
 // ---- runs --------------------------------------------------------------------------

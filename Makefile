@@ -33,6 +33,8 @@ PREFIX     ?= $(HOME)/.local
 LOG        ?= $(HOME)/Library/Logs/$(LABEL).log
 PLIST      := $(HOME)/Library/LaunchAgents/$(LABEL).plist
 UID_       := $(shell id -u)
+GO_LDFLAGS := -s -w -X main.version=$(VER)
+
 DEV_PORT   ?= 47824
 DEV_HOME   ?= $(CURDIR)/.dev-home
 
@@ -56,7 +58,7 @@ web: web/dist/index.html
 
 $(DAEMON): $(GO_SRC) web/dist/index.html go.mod
 	@mkdir -p $(BUILD)
-	go build -trimpath -ldflags "-s -w -X main.version=$(VER)" -o $@ ./cmd/gitdeckd
+	go build -trimpath -ldflags "$(GO_LDFLAGS)" -o $@ ./cmd/gitdeckd
 
 app/.build/release/GitDeck: $(SWIFT_SRC)
 	cd app && swift build -c release
@@ -160,7 +162,6 @@ ci: vet test-go test-unit test-smoke build
 # Universal binaries (arm64 + x86_64), ad-hoc signed only (no Apple Developer ID, no notarization).
 UNI        := $(BUILD)/universal
 DIST       := $(BUILD)/dist
-GO_LDFLAGS := -s -w -X main.version=$(VER)
 
 dist: web/dist/index.html
 	rm -rf $(UNI) $(DIST) $(OLD_APPS)

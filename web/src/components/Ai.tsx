@@ -1,10 +1,10 @@
 import { signal } from "@preact/signals";
 import { useEffect, useState } from "preact/hooks";
-import { aiInfo, aiInfoError, aiRuns, cancelAi, contextFor, loadAi, modelLabel, openAiSettings, openContext, openModelMenu, ready, reviewKey, runAi } from "../ai";
+import { aiInfo, aiInfoError, aiRuns, cancelAi, loadAi, modelLabel, openAiSettings, openContext, openModelMenu, ready, reviewKey, runAi } from "../ai";
 import { toast } from "../store";
-import { dialog, menu } from "../ui";
 import { copyText } from "../util";
 import { Icon } from "./Icon";
+import { Modal } from "./Modal";
 import { inline, Markdown } from "../md";
 import type { AiFinding, AiResult, AiSeen, AiSeenFile } from "../types";
 
@@ -293,7 +293,7 @@ export function AiReview({ repoId, target, compact }: { repoId: string; target: 
       </div>
       {none && !mode && (
         <p class="dimtxt small">
-          Neither Claude Code nor Codex is ready on this Mac. <button class="linkbtn" onClick={() => openAiSettings()}>See what is missing</button>
+          No AI provider is ready on this Mac. <button class="linkbtn" onClick={() => openAiSettings()}>Set one up</button>
         </p>
       )}
       {aiInfoError.value && !aiInfo.value && <p class="dimtxt small">{aiInfoError.value}</p>}
@@ -325,44 +325,27 @@ export function AiModal() {
     const r = aiRuns.value[reviewKey(m.repoId, m.target, mode)];
     if (!r || r.status === "error") void runAi(m.repoId, reviewKey(m.repoId, m.target, mode), { task: "review", mode, target: m.target, refresh: true });
   };
-  return <ModalFrame title={m.title} onClose={close} cur={m.mode} onPick={pick} running={run?.status === "running"} onContext={() => openContext(m.repoId)}>
-    <AiPanel repoId={m.repoId} target={m.target} mode={m.mode} />
-  </ModalFrame>;
-}
-
-function ModalFrame({ title, onClose, cur, onPick, running, onContext, children }: { title: string; onClose: () => void; cur: Mode; onPick: (m: Mode) => void; running: boolean; onContext: () => void; children: any }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !dialog.value && !menu.value && !contextFor.value && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
   return (
-    <div class="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div class="dialog aimodal" role="dialog" aria-modal="true" aria-label={title}>
-        <div class="aimhead">
-          <h2>{title}</h2>
-          <button class="iconbtn" aria-label="Close" onClick={onClose}>
-            <Icon name="x" />
+    <Modal title={m.title} onClose={close}>
+      <div class="aimbar">
+        <div class="seg" role="group" aria-label="Report size">
+          <button class="btn sm" aria-pressed={m.mode === "brief"} onClick={() => pick("brief")}>
+            Quick summary
+          </button>
+          <button class="btn sm" aria-pressed={m.mode === "full"} onClick={() => pick("full")}>
+            Full report
           </button>
         </div>
-        <div class="aimbar">
-          <div class="seg" role="group" aria-label="Report size">
-            <button class="btn sm" aria-pressed={cur === "brief"} onClick={() => onPick("brief")}>
-              Quick summary
-            </button>
-            <button class="btn sm" aria-pressed={cur === "full"} onClick={() => onPick("full")}>
-              Full report
-            </button>
-          </div>
-          <span class="aimtools">
-            <button class="linkbtn" onClick={onContext}>
-              Review context
-            </button>
-            <ModelChip />
-          </span>
-        </div>
-        <div class="aimbody" aria-busy={running}>{children}</div>
+        <span class="aimtools">
+          <button class="linkbtn" onClick={() => openContext(m.repoId)}>
+            Review context
+          </button>
+          <ModelChip />
+        </span>
       </div>
-    </div>
+      <div class="aimbody" aria-busy={run?.status === "running"}>
+        <AiPanel repoId={m.repoId} target={m.target} mode={m.mode} />
+      </div>
+    </Modal>
   );
 }

@@ -15,7 +15,8 @@ GitDeck یک Git control center برای macOS است. یک یا چند پوشه
 - تب Files: repository را مثل یک file manager روی HEAD، یک branch، tag یا هر commit مرور کنید و فایل را با شماره‌ی خط و syntax highlight ببینید.
 - Layout دلخواه: جداکننده‌ی بین Graph و Details را بکشید تا اندازه‌اش عوض شود، یا Details را ببندید تا Graph تمام عرض را بگیرد. GitDeck هر دو را یادش می‌ماند.
 - Syntax highlight در diff برای حدود ۳۰ زبان.
-- دستیار AI (اختیاری): نوشتن commit message و review تغییرات با Claude Code یا Codex که خودتان نصب دارید. API key لازم نیست و فایل‌های حساس هرگز فرستاده نمی‌شوند؛ مقدارهای محرمانه داخل متن هم پنهان می‌شوند. اگر بخشی از تغییر خوانده نشده باشد، کنار سطح ریسک عبارت partial view می‌آید. review قوانین پروژه را هم می‌خواند، خطی را که نقل می‌کند بررسی می‌کند و نشان می‌دهد مدل چه چیزی دیده است. فایل `.gitdeck/review.md` را می‌توان داخل اپ دید، ویرایش کرد یا از روی کد ساخت ([توضیح کامل](docs/review-context.md)).
+- اکانت GitHub، GitLab یا سرور self-hosted (اختیاری): اتصال با access token یا همان login در `gh` و `glab`. بعد از اتصال، repository را از یک فهرست clone می‌کنید و fetch، pull و push روی HTTPS دیگر رمز نمی‌پرسد.
+- دستیار AI (اختیاری): نوشتن commit message و review تغییرات با ابزاری که خودتان دارید: Claude Code، Codex، Antigravity (مدل‌های Gemini با اکانت Google)، GitHub Copilot، OpenCode یا هر ابزار دیگری که ACP را پشتیبانی کند. API key لازم نیست و فایل‌های حساس هرگز فرستاده نمی‌شوند؛ مقدارهای محرمانه داخل متن هم پنهان می‌شوند. اگر بخشی از تغییر خوانده نشده باشد، کنار سطح ریسک عبارت partial view می‌آید. review قوانین پروژه را هم می‌خواند، خطی را که نقل می‌کند بررسی می‌کند و نشان می‌دهد مدل چه چیزی دیده است. فایل `.gitdeck/review.md` را می‌توان داخل اپ دید، ویرایش کرد یا از روی کد ساخت ([توضیح کامل](docs/review-context.md)).
 - سبک: بدون Electron. daemon به‌تنهایی حدود ۱۱ تا ۲۰ مگابایت RAM می‌خواهد و اپ همراه با پردازه‌های WebKit حدود ۱۰۱ مگابایت.
 - UI از موبایل ۳۶۰ پیکسل تا دسکتاپ بزرگ responsive است.
 
@@ -32,6 +33,12 @@ GitDeck یک Git control center برای macOS است. یک یا چند پوشه
 - اپ: `GitDeck.app` را باز کنید. `Cmd+O` یک پوشه اضافه می‌کند.
 - پنل وب: آدرس `http://127.0.0.1:47823`. بدون اپ: `build.noindex/gitdeckd serve`.
 - همیشه روشن: `make install` (LaunchAgent)، و `make uninstall` برای حذف.
+
+## اتصال اکانت و AI
+
+- **Settings** را باز کنید (چرخ‌دنده در sidebar یا `Cmd+,`). برای سرور خودتان **GitLab or self-hosted** را بزنید و آدرسش را وارد کنید. لینک داخل پنجره صفحه‌ی ساخت token را با نام و scopeهای آماده باز می‌کند؛ token را بسازید، paste کنید و **Connect** را بزنید.
+- token در keychain مک ذخیره می‌شود، نه در فایل تنظیمات.
+- برای اکانت شخصی Gemini، در تب **AI** گزینه‌ی **Antigravity** را اضافه کنید.
 
 ## تنظیمات و امنیت
 

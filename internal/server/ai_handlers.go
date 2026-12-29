@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"gitdeck/internal/ai"
@@ -15,7 +16,11 @@ import (
 func newAI(cfg *config.Config) *ai.Service {
 	svc, err := ai.New(filepath.Join(cfg.Dir(), "ai-work"), func() ai.Settings {
 		a := cfg.AISettings()
-		return ai.Settings{Provider: a.Provider, Model: a.Model, Lang: a.Lang, Style: a.Style, ClaudePath: a.ClaudePath, CodexPath: a.CodexPath}
+		st := ai.Settings{Provider: a.Provider, Model: a.Model, Lang: a.Lang, Style: a.Style, ClaudePath: a.ClaudePath, CodexPath: a.CodexPath}
+		for _, x := range a.Agents {
+			st.Agents = append(st.Agents, toAgent(x))
+		}
+		return st
 	})
 	if err != nil {
 		return nil
@@ -44,7 +49,26 @@ func (s *Server) handleAIProviders(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := reqCtx(r, 40*time.Second)
 	defer cancel()
 	provs := s.ai.Providers(ctx, r.URL.Query().Get("refresh") == "1")
-	writeJSON(w, http.StatusOK, map[string]any{"providers": provs, "settings": s.aiView()})
+	presets := make([]presetView, 0, len(ai.Presets))
+	for _, p := range ai.Presets {
+		presets = append(presets, presetView{Preset: p, Installed: p.Installed()})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"providers": provs, "settings": s.aiView(), "presets": presets, "customAllowed": s.loopback,
+	})
+}
+
+type presetView struct {
+	ai.Preset
+	Installed bool `json:"installed"`
+}
+
+// knownProvider reports whether id is "" (auto), a built-in tool or an added agent.
+func (s *Server) knownProvider(id string) bool {
+	if id == "" || id == "claude" || id == "codex" {
+		return true
+	}
+	return slices.ContainsFunc(s.cfg.AISettings().Agents, func(a config.AIAgent) bool { return a.ID == id })
 }
 
 func (s *Server) handleAISettings(w http.ResponseWriter, r *http.Request) {
@@ -52,8 +76,8 @@ func (s *Server) handleAISettings(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	if in.Provider != "" && in.Provider != "claude" && in.Provider != "codex" {
-		writeErr(w, http.StatusBadRequest, ai.CodeBadRequest, "provider must be claude, codex or empty")
+	if !s.knownProvider(in.Provider) {
+		writeErr(w, http.StatusBadRequest, ai.CodeBadRequest, "that AI provider is not in the list")
 		return
 	}
 	if !ai.ValidModel(in.Model) {
@@ -70,9 +94,10 @@ func (s *Server) handleAISettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, ai.CodeBadRequest, "style must be auto, conventional or plain")
 		return
 	}
-	cur := s.cfg.AISettings()
-	cur.Provider, cur.Model, cur.Lang, cur.Style = in.Provider, in.Model, in.Lang, in.Style
-	if err := s.cfg.SetAI(cur); err != nil {
+	err := s.cfg.UpdateAI(func(a *config.AISettings) {
+		a.Provider, a.Model, a.Lang, a.Style = in.Provider, in.Model, in.Lang, in.Style
+	})
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "config", "could not save the settings")
 		return
 	}
@@ -100,8 +125,8 @@ func (s *Server) handleAI(w http.ResponseWriter, r *http.Request, e *RepoEntry) 
 	if !readJSON(w, r, &in) {
 		return
 	}
-	if in.Provider != "" && in.Provider != "claude" && in.Provider != "codex" {
-		writeErr(w, http.StatusBadRequest, ai.CodeBadRequest, "provider must be claude or codex")
+	if !s.knownProvider(in.Provider) {
+		writeErr(w, http.StatusBadRequest, ai.CodeBadRequest, "that AI provider is not in the list")
 		return
 	}
 	if in.Target != "" && in.Target != "work" {

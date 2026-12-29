@@ -114,8 +114,8 @@ func (s *Server) handleContextGenerate(w http.ResponseWriter, r *http.Request, e
 	if !readJSON(w, r, &in) {
 		return
 	}
-	if in.Provider != "" && in.Provider != "claude" && in.Provider != "codex" {
-		writeErr(w, http.StatusBadRequest, ai.CodeBadRequest, "provider must be claude or codex")
+	if !s.knownProvider(in.Provider) {
+		writeErr(w, http.StatusBadRequest, ai.CodeBadRequest, "that AI provider is not in the list")
 		return
 	}
 	draft, err := s.ai.Generate(r.Context(), ai.GenerateRequest{

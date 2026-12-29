@@ -18,7 +18,8 @@ import (
 
 // Repo is a handle to a working tree on disk.
 type Repo struct {
-	Path string
+	Path   string
+	Config []string // extra `git -c` values, for example a credential helper
 }
 
 // Open returns a handle for path. It does not touch the disk.
@@ -87,7 +88,7 @@ func baseEnv(write bool) []string {
 
 // run executes git in the repository and returns stdout.
 func (r Repo) run(ctx context.Context, o runOpts, args ...string) ([]byte, error) {
-	full := append([]string{"-C", r.Path, "-c", "core.quotepath=false", "-c", "color.ui=false", "-c", "advice.detachedHead=false", "--no-pager"}, args...)
+	full := append([]string{"-C", r.Path, "-c", "core.quotepath=false", "-c", "color.ui=false", "-c", "advice.detachedHead=false", "--no-pager"}, append(configArgs(r.Config), args...)...)
 	rctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := exec.CommandContext(rctx, "git", full...)
@@ -132,6 +133,14 @@ func (r Repo) run(ctx context.Context, o runOpts, args ...string) ([]byte, error
 		return nil, fmt.Errorf("git %s: %w", args[0], err)
 	}
 	return out.buf.Bytes(), nil
+}
+
+func configArgs(kv []string) []string {
+	var out []string
+	for _, c := range kv {
+		out = append(out, "-c", c)
+	}
+	return out
 }
 
 // read runs a read-only git command.
