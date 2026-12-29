@@ -335,6 +335,32 @@ func TestFindingLocationWithoutLineNumber(t *testing.T) {
 	}
 }
 
+func TestQuoteLinesMustBeAdjacentAndInOrder(t *testing.T) {
+	patch := "@@ -1,4 +1,5 @@\n func Check(u string) bool {\n-\tif u == \"root\" { return true }\n+\tif u == \"administrator\" { return true }\n \treturn false\n }\n+\n" +
+		"@@ -20,2 +21,2 @@\n func Audit(user string) {\n \tlogger.Write(user)\n"
+	file := "func Check(u string) bool {\n\tif u == \"administrator\" { return true }\n\n\treturn false\n}\n"
+	for _, tc := range []struct {
+		name, quote string
+		ok          bool
+	}{
+		{"in order", "if u == \"administrator\" { return true }\nreturn false", true},
+		{"with leading and trailing ellipsis", "...\nif u == \"administrator\" { return true }\nreturn false\n…", true},
+		{"old side", "if u == \"root\" { return true }\nreturn false", true},
+		{"copied diff lines", "-\tif u == \"root\" { return true }\n+\tif u == \"administrator\" { return true }", true},
+		{"reversed", "return false\nif u == \"administrator\" { return true }", false},
+		{"not next to each other", "func Check(u string) bool {\nreturn false", false},
+		{"gap hidden by an ellipsis", "func Check(u string) bool {\n...\nreturn false", false},
+		{"across two hunks", "return false\n}\nfunc Audit(user string) {", false},
+		{"one real and one made up", "return false\nos.Exit(1)", false},
+	} {
+		list := []Finding{{Kind: FindingDefinite, File: "a.go", Quote: tc.quote}}
+		verifyFindings(list, map[string]string{"a.go": patch}, func(string) (string, bool) { return file, true })
+		if list[0].Verified != tc.ok {
+			t.Errorf("%s: verified = %v, want %v (%+v)", tc.name, list[0].Verified, tc.ok, list[0])
+		}
+	}
+}
+
 func TestAnswerWithoutFindingSections(t *testing.T) {
 	rest, list, checked := ParseFindings("## Summary\n- `a.go` fine\n")
 	if checked || len(list) != 0 || !strings.Contains(rest, "a.go") {

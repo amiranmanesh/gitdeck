@@ -149,86 +149,127 @@ func normaliseLine(s string) string {
 
 var hunkHead = regexp.MustCompile(`^@@ -(\d+)(?:,\d+)? \+(\d+)`)
 
-func patchLines(patch string) []codeLine {
-	var out []codeLine
+// patchRuns returns the stretches of adjacent lines a quote may come from: each hunk as
+// the diff shows it, as it reads after the change and as it read before it. Blank lines
+// are dropped, so a quote may leave them out.
+func patchRuns(patch string) [][]codeLine {
+	var out [][]codeLine
+	var shown, after, before []codeLine
+	flush := func() {
+		out = append(out, shown, after, before)
+		shown, after, before = nil, nil, nil
+	}
 	oldN, newN, in := 0, 0, false
 	for _, l := range strings.Split(patch, "\n") {
 		if m := hunkHead.FindStringSubmatch(l); m != nil {
+			flush()
 			oldN, newN, in = atoi(m[1]), atoi(m[2]), true
 			continue
 		}
-		if !in || l == "" {
+		if !in || l == "" || !strings.ContainsRune("+- ", rune(l[0])) {
 			continue
 		}
-		switch l[0] {
-		case '+':
-			out = append(out, codeLine{normaliseLine(l[1:]), newN})
-			newN++
-		case '-':
-			out = append(out, codeLine{normaliseLine(l[1:]), oldN})
+		c := codeLine{normaliseLine(l[1:]), newN}
+		if l[0] == '-' {
+			c.n = oldN
+		}
+		if c.text != "" {
+			shown = append(shown, c)
+			if l[0] != '-' {
+				after = append(after, c)
+			}
+			if l[0] != '+' {
+				before = append(before, c)
+			}
+		}
+		if l[0] != '+' {
 			oldN++
-		case ' ':
-			out = append(out, codeLine{normaliseLine(l[1:]), newN})
-			oldN++
+		}
+		if l[0] != '-' {
 			newN++
 		}
 	}
+	flush()
 	return out
 }
 
-func fileLines(text string) []codeLine {
+func fileRuns(text string) [][]codeLine {
 	var out []codeLine
 	for i, l := range strings.Split(text, "\n") {
-		out = append(out, codeLine{normaliseLine(l), i + 1})
+		if t := normaliseLine(l); t != "" {
+			out = append(out, codeLine{t, i + 1})
+		}
 	}
-	return out
+	return [][]codeLine{out}
 }
 
 // A quote shorter than this (spaces not counted) matches too much to prove anything.
 const minQuote = 8
 
-// findQuote looks for every line of the quote. It returns the line number of the first
-// one, preferring a match near the line the model named.
-func findQuote(quote string, lines []codeLine, near int) (int, bool) {
-	total, first := 0, 0
-	for _, q := range strings.Split(quote, "\n") {
-		q = normaliseLine(q)
-		if q == "" || q == "..." || q == "…" {
-			continue
-		}
-		variants := []string{q}
-		if q[0] == '+' || q[0] == '-' {
-			variants = append(variants, strings.TrimSpace(q[1:])) // a copied diff marker
-		}
-		size := 0
-		for _, r := range variants[len(variants)-1] {
-			if !unicode.IsSpace(r) {
-				size++
-			}
-		}
-		at, ok := 0, false
-		for _, v := range variants {
-			for _, l := range lines {
-				if v == "" || (l.text != v && (size < 12 || !strings.Contains(l.text, v))) {
-					continue
-				}
-				if !ok || abs(l.n-near) < abs(at-near) {
-					at, ok = l.n, true
-				}
-			}
-			if ok {
-				break
-			}
-		}
-		if !ok {
-			return 0, false
-		}
-		total += size
-		if first == 0 {
-			first = at
+type quoteLine struct {
+	variants []string // as written, and without a copied diff marker
+	size     int      // characters that are not spaces
+}
+
+func (q quoteLine) in(text string) bool {
+	for _, v := range q.variants {
+		if text == v || (q.size >= 12 && strings.Contains(text, v)) {
+			return true
 		}
 	}
-	return first, total >= minQuote
+	return false
+}
+
+// findQuote looks for the lines of the quote next to each other and in the same order.
+// It returns the line number of the first one, preferring a match near the line the model
+// named. An ellipsis is allowed at either end only: inside, it would hide a gap.
+func findQuote(quote string, runs [][]codeLine, near int) (int, bool) {
+	var lines []string
+	for _, l := range strings.Split(quote, "\n") {
+		if l = normaliseLine(l); l != "" && l != "+" && l != "-" {
+			lines = append(lines, l)
+		}
+	}
+	ellipsis := func(s string) bool { return s == "..." || s == "…" }
+	for len(lines) > 0 && ellipsis(lines[0]) {
+		lines = lines[1:]
+	}
+	for len(lines) > 0 && ellipsis(lines[len(lines)-1]) {
+		lines = lines[:len(lines)-1]
+	}
+	want, total := make([]quoteLine, len(lines)), 0
+	for i, l := range lines {
+		q := quoteLine{variants: []string{l}}
+		if l[0] == '+' || l[0] == '-' {
+			if bare := strings.TrimSpace(l[1:]); bare != "" {
+				q.variants = append(q.variants, bare)
+			}
+		}
+		for _, r := range q.variants[len(q.variants)-1] {
+			if !unicode.IsSpace(r) {
+				q.size++
+			}
+		}
+		want[i], total = q, total+q.size
+	}
+	if total < minQuote {
+		return 0, false
+	}
+	at, ok := 0, false
+	for _, run := range runs {
+	next:
+		for i := 0; i+len(want) <= len(run); i++ {
+			for j, q := range want {
+				if !q.in(run[i+j].text) {
+					continue next
+				}
+			}
+			if n := run[i].n; !ok || abs(n-near) < abs(at-near) {
+				at, ok = n, true
+			}
+		}
+	}
+	return at, ok
 }
 
 func abs(n int) int {
@@ -259,10 +300,10 @@ func matchFile(name string, sent map[string]string) string {
 // verifyFindings checks each quote against the patches that were sent and then against
 // the whole changed file, which read returns redacted.
 func verifyFindings(list []Finding, sent map[string]string, read func(path string) (string, bool)) {
-	patches := map[string][]codeLine{}
-	linesOf := func(p string) []codeLine {
+	patches := map[string][][]codeLine{}
+	runsOf := func(p string) [][]codeLine {
 		if _, ok := patches[p]; !ok {
-			patches[p] = patchLines(sent[p])
+			patches[p] = patchRuns(sent[p])
 		}
 		return patches[p]
 	}
@@ -285,7 +326,7 @@ func verifyFindings(list []Finding, sent map[string]string, read func(path strin
 			}
 		}
 		for _, p := range paths {
-			if n, ok := findQuote(f.Quote, linesOf(p), f.Line); ok {
+			if n, ok := findQuote(f.Quote, runsOf(p), f.Line); ok {
 				f.File, f.Line, f.Verified, f.Where = p, n, true, "diff"
 				break
 			}
@@ -294,7 +335,7 @@ func verifyFindings(list []Finding, sent map[string]string, read func(path strin
 			continue
 		}
 		if text, ok := read(paths[0]); ok {
-			if n, ok := findQuote(f.Quote, fileLines(text), f.Line); ok {
+			if n, ok := findQuote(f.Quote, fileRuns(text), f.Line); ok {
 				f.Line, f.Verified, f.Where = n, true, "file"
 			}
 		}
