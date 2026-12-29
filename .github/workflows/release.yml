@@ -34,7 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           ver="${GITHUB_REF_NAME#v}"
-          cd build/dist
+          cd build.noindex/dist
           shasum -a 256 -c SHA256SUMS.txt
           mkdir check && cd check
           unzip -q "../gitdeckd-${ver}-macos-universal.zip"
@@ -53,7 +53,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" build/dist/*.zip build/dist/SHA256SUMS.txt \
+          gh release create "${GITHUB_REF_NAME}" build.noindex/dist/*.zip build.noindex/dist/SHA256SUMS.txt \
             --title "GitDeck ${GITHUB_REF_NAME}" \
             --generate-notes \
             --verify-tag

@@ -71,11 +71,11 @@ You need macOS 12+, `git`, Go (version in `go.mod`), Node (developed with 26) an
 ```sh
 git clone https://github.com/amiranmanesh/gitdeck.git
 cd gitdeck
-make build                 # web UI, build/gitdeckd and build/GitDeck.app
-open build/GitDeck.app     # or: make install-app  (copies it to ~/Applications)
+make build                      # web UI, build.noindex/gitdeckd and build.noindex/GitDeck.app
+open build.noindex/GitDeck.app  # or: make install-app  (copies it to ~/Applications)
 ```
 
-`make dist` builds the universal (arm64 + x86_64) app and daemon zips with checksums into `build/dist`, the same way the release pipeline does.
+`make dist` builds the universal (arm64 + x86_64) app and daemon zips with checksums into `build.noindex/dist`, the same way the release pipeline does.
 
 ## Run
 
@@ -88,10 +88,10 @@ Open `GitDeck.app`. `Cmd+O` adds a folder with the native picker, `Cmd+Shift+B` 
 The panel lives at **http://127.0.0.1:47823**. Without the app, start the daemon yourself:
 
 ```sh
-build/gitdeckd serve            # or: make up   (background, make down stops it)
+build.noindex/gitdeckd serve                     # or: make up   (background, make down stops it)
 open http://127.0.0.1:47823
 
-GITDECK_PORT=47931 build/gitdeckd serve   # another port for this run (same as --port 47931)
+GITDECK_PORT=47931 build.noindex/gitdeckd serve  # another port for this run (same as --port 47931)
 ```
 
 The port comes from `--port`, then `GITDECK_PORT`, then `config.json`. A flag or variable applies to that run only and is never written to `config.json`. A bad `GITDECK_PORT` stops the daemon with a clear error.
@@ -205,14 +205,14 @@ docs/demo/          builds the neutral demo workspace and takes the README scree
 ## Development
 
 ```sh
-make dev          # live UI rebuild + a dev daemon on http://127.0.0.1:47824 (separate config, safe to play with)
-make vet          # go vet
-make test-go      # go test -race on temporary repositories
-make test-unit    # syntax highlighter unit tests
-make test-e2e     # Playwright at 360x780, 390x844, 768x1024, 1024x768, 1280x800, 1440x900
-make test-smoke   # the quick Playwright subset (390 and 1280) used in CI
-make ci           # what GitHub Actions runs: vet, Go tests, unit, smoke, build
-make dist         # universal app + daemon zips with SHA256SUMS in build/dist
+make dev         # live UI rebuild + a dev daemon on http://127.0.0.1:47824 (separate config, safe to play with)
+make vet         # go vet
+make test-go     # go test -race on temporary repositories
+make test-unit   # syntax highlighter unit tests
+make test-e2e    # Playwright at 360x780, 390x844, 768x1024, 1024x768, 1280x800, 1440x900
+make test-smoke  # the quick Playwright subset (390 and 1280) used in CI
+make ci          # what GitHub Actions runs: vet, Go tests, unit, smoke, build
+make dist        # universal app + daemon zips with SHA256SUMS in build.noindex/dist
 ```
 
 `tests/` builds its own fixtures under `/tmp/gitdeck-e2e` (never your real repos) and runs a private daemon on port 47901 with stand-in AI tools, so the suite is offline and repeatable.

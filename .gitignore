@@ -1,4 +1,5 @@
-# build output
+# build output (/build/ is where older checkouts put it)
+/build.noindex/
 /build/
 /bin/
 web/dist/*

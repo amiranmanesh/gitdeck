@@ -2,6 +2,10 @@ package main
 
 import (
 	"flag"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -55,5 +59,36 @@ func TestHomeFromEnv(t *testing.T) {
 	_, h, err := loadConfig(flag.NewFlagSet("t", flag.ContinueOnError), nil)
 	if err != nil || h != home {
 		t.Fatalf("home = %q, %v; want %q", h, err, home)
+	}
+}
+
+func repoFile(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "..", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// Spotlight indexes every GitDeck.app it sees, except under a *.noindex folder.
+func TestBuildOutputIsHiddenFromSpotlight(t *testing.T) {
+	mk := repoFile(t, "Makefile")
+	if !regexp.MustCompile(`(?m)^BUILD\s+:=\s+\S+\.noindex$`).MatchString(mk) {
+		t.Error("Makefile: BUILD is not a .noindex folder")
+	}
+	for _, v := range []string{"DAEMON", "APP", "UNI", "DIST"} {
+		if !regexp.MustCompile(`(?m)^` + v + `\s+:=\s+\$\(BUILD\)/`).MatchString(mk) {
+			t.Errorf("Makefile: %s is not under $(BUILD)", v)
+		}
+	}
+	if !strings.Contains(repoFile(t, ".gitignore"), "\n/build.noindex/\n") {
+		t.Error(".gitignore: /build.noindex/ is missing")
+	}
+	old := regexp.MustCompile(`(?:^|[^.\w])build/(?:dist|gitdeckd|GitDeck\.app)`)
+	for _, name := range []string{".github/workflows/release.yml", "README.md", "README.fa.md"} {
+		if m := old.FindString(repoFile(t, name)); m != "" {
+			t.Errorf("%s still names the old output folder: %q", name, m)
+		}
 	}
 }

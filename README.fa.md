@@ -25,12 +25,12 @@ GitDeck یک Git control center برای macOS است. یک یا چند پوشه
 2. اپ با Apple Developer ID امضا نشده و notarize هم نشده است، پس Gatekeeper بار اول جلویش را می‌گیرد. یکی از این دو راه:
    - روی `GitDeck.app` راست‌کلیک کنید، **Open** و دوباره **Open** (فقط یک بار).
    - یا در Terminal: `xattr -dr com.apple.quarantine /Applications/GitDeck.app`
-3. برای ساخت از سورس: `make build` و بعد `open build/GitDeck.app`.
+3. برای ساخت از سورس: `make build` و بعد `open build.noindex/GitDeck.app`.
 
 ## اجرا
 
 - اپ: `GitDeck.app` را باز کنید. `Cmd+O` یک پوشه اضافه می‌کند.
-- پنل وب: آدرس `http://127.0.0.1:47823`. بدون اپ: `build/gitdeckd serve`.
+- پنل وب: آدرس `http://127.0.0.1:47823`. بدون اپ: `build.noindex/gitdeckd serve`.
 - همیشه روشن: `make install` (LaunchAgent)، و `make uninstall` برای حذف.
 
 ## تنظیمات و امنیت

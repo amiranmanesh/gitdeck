@@ -1,11 +1,11 @@
 # GitDeck: a multi-repo Git control center for macOS.
 #   make dev        live-reload the UI against a dev daemon (port 47824, own config)
-#   make build      web UI + daemon + GitDeck.app into ./build
+#   make build      web UI + daemon + GitDeck.app into ./build.noindex
 #   make up / down  run the daemon in the background without launchd
 #   make install    install the LaunchAgent so the web panel is always on (uninstall to remove)
 #   make test       Go tests (race) + Playwright e2e (all 6 viewports)
 #   make ci         what GitHub Actions runs: vet, Go tests, UI build, unit + e2e smoke, app build
-#   make dist       universal (arm64+x86_64) GitDeck.app + gitdeckd as zips with SHA256SUMS in build/dist
+#   make dist       universal (arm64+x86_64) GitDeck.app + gitdeckd as zips with SHA256SUMS in build.noindex/dist
 
 SHELL := /bin/bash
 export PATH := /opt/homebrew/bin:/usr/local/bin:$(PATH)
@@ -16,7 +16,10 @@ export GOPROXY
 VERSION    ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 VER        := $(patsubst v%,%,$(VERSION))
 PORT       ?= 47823
-BUILD      := build
+# Spotlight skips folders named *.noindex, so a built GitDeck.app is not listed next to the installed one.
+BUILD      := build.noindex
+# apps that older checkouts built into ./build, where Spotlight finds them
+OLD_APPS   := build/GitDeck.app build/universal/GitDeck.app
 DAEMON     := $(BUILD)/gitdeckd
 APP        := $(BUILD)/GitDeck.app
 WEB_SRC    := $(shell find web/src web/index.html web/vite.config.ts -type f 2>/dev/null)
@@ -69,6 +72,7 @@ $(APP): $(DAEMON) app/.build/release/GitDeck packaging/Info.plist.in packaging/A
 app: $(APP)
 
 build: $(DAEMON) $(APP)
+	@rm -rf $(OLD_APPS)
 	@echo; echo "daemon: $(DAEMON)"; echo "app:    $(APP)"
 
 # ---- develop -------------------------------------------------------------------------------
@@ -94,6 +98,7 @@ down:
 # ---- LaunchAgent: the web panel stays reachable while the app is closed ----------------------
 
 install: $(DAEMON)
+	@rm -rf $(OLD_APPS)
 	@mkdir -p "$(PREFIX)/bin" "$(HOME)/Library/LaunchAgents" "$(dir $(LOG))"
 	install -m 755 $(DAEMON) "$(PREFIX)/bin/gitdeckd"
 	@extra=""; \
@@ -157,7 +162,7 @@ DIST       := $(BUILD)/dist
 GO_LDFLAGS := -s -w -X main.version=$(VER)
 
 dist: web/dist/index.html
-	rm -rf $(UNI) $(DIST)
+	rm -rf $(UNI) $(DIST) $(OLD_APPS)
 	mkdir -p $(UNI) $(DIST)
 	GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "$(GO_LDFLAGS)" -o $(UNI)/gitdeckd-arm64 ./cmd/gitdeckd
 	GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(GO_LDFLAGS)" -o $(UNI)/gitdeckd-amd64 ./cmd/gitdeckd
@@ -178,4 +183,4 @@ dist: web/dist/index.html
 	@echo; lipo -archs $(UNI)/gitdeckd; $(UNI)/gitdeckd --version; ls -l $(DIST)
 
 clean:
-	rm -rf $(BUILD) app/.build web/dist/assets web/dist/index.html
+	rm -rf $(BUILD) build app/.build web/dist/assets web/dist/index.html
