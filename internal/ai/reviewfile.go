@@ -253,8 +253,10 @@ func Validate(content string, index *FileIndex) []Warning {
 			add("empty_section", n, "%q is empty.", s.name)
 		}
 	}
+	// the whole text, so that a value on the line after its key is seen too
+	masked := redactLines(lines, proseText)
 	for i, l := range lines {
-		if Redact(l) != l {
+		if masked[i] != l || Redact(l) != l {
 			add("secret", i+1, "This looks like a secret. Remove it: the file is committed and sent with every review.")
 		}
 	}

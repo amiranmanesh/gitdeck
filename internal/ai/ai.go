@@ -273,6 +273,7 @@ func (s *Service) Run(ctx context.Context, rq Request) (*Result, error) {
 		// a diff that cannot be widened still gets reviewed with its plain context
 		in.Functions, _ = rq.Repo.FunctionPatches(ctx, mat, s.attrs, jsFunctions)
 	}
+	in.Hidden = hiddenLines(ctx, rq.Repo, mat)
 	built := BuildPrompt(in)
 
 	key := ""
@@ -357,6 +358,15 @@ func changedFile(ctx context.Context, repo gitx.Repo, m *gitx.Material, p string
 	if SensitivePath(p) {
 		return "", false
 	}
+	text, ok := readAfter(ctx, repo, m, p)
+	if !ok {
+		return "", false
+	}
+	return redactFile(p, text), true
+}
+
+// readAfter reads a file of the change as it is after it (before it, when deleted).
+func readAfter(ctx context.Context, repo gitx.Repo, m *gitx.Material, p string) (string, bool) {
 	deleted := false
 	for _, f := range m.Files {
 		if f.Path == p {
@@ -377,8 +387,5 @@ func changedFile(ctx context.Context, repo gitx.Repo, m *gitx.Material, p string
 	default:
 		text, ok = readWorktree(repo.Path, p)
 	}
-	if !ok {
-		return "", false
-	}
-	return redactFile(p, text), true
+	return text, ok
 }

@@ -111,22 +111,20 @@ func init() {
 func Redact(s string) string { return redact(s, proseText) }
 
 // redactFile is Redact for the content or the patch of the file at p.
-func redactFile(p, s string) string { return redact(s, kindByExt[strings.ToLower(path.Ext(p))]) }
+func redactFile(p, s string) string { return redact(s, kindOf(p)) }
+
+func kindOf(p string) textKind { return kindByExt[strings.ToLower(path.Ext(p))] }
 
 func redact(s string, kind textKind) string {
 	for _, r := range redactors {
 		s = r.re.ReplaceAllString(s, r.with)
 	}
-	lines := strings.Split(s, "\n")
-	for i, l := range lines {
-		lines[i] = redactAssignments(l, kind)
-	}
-	return strings.Join(lines, "\n")
+	return strings.Join(redactLines(strings.Split(s, "\n"), kind), "\n")
 }
 
 var (
 	// NAME=value, NAME: value and friends, where the name says the value is secret
-	secretAssign = regexp.MustCompile("(?i)([a-z0-9_.-]*(?:password|passwd|secret|token|api[_-]?key|private[_-]?key|access[_-]?key)[a-z0-9_.-]*)" +
+	secretAssign = regexp.MustCompile("(?i)([a-z0-9_.-]*(?:password|passwd|passphrase|secret|token|api[_-]?key|private[_-]?key|access[_-]?key|pass|pwd|_auth)[a-z0-9_.-]*)" +
 		"(\\\\?[\"'`]?\\]?[ \t]*)(::=|:=|\\?=|\\+=|=>|=|:)([ \t]*)")
 	envKey      = regexp.MustCompile(`^[-.]*[A-Z0-9_.-]*[A-Z][A-Z0-9_.-]*$`)
 	lineStart   = regexp.MustCompile(`^[+\- ]?[ \t]*(?:-[ \t]+)?(?:export[ \t]+)?["']?$`)
@@ -164,7 +162,7 @@ func openingQuote(v string) string {
 // redactAssignments masks the values that one line gives to secret-sounding names.
 func redactAssignments(line string, kind textKind) string {
 	// most lines name nothing secret: skip the expression for them
-	if low := strings.ToLower(line); !strings.Contains(low, "pass") && !strings.Contains(low, "secret") && !strings.Contains(low, "token") && !strings.Contains(low, "key") {
+	if !mayNameSecret(line) {
 		return line
 	}
 	found := secretAssign.FindAllStringSubmatchIndex(line, -1)
@@ -172,7 +170,13 @@ func redactAssignments(line string, kind textKind) string {
 	for i := len(found) - 1; i >= 0; i-- {
 		m := found[i]
 		key, sep, value := line[m[2]:m[3]], line[m[6]:m[7]], line[m[1]:]
+		if !secretName(key) {
+			continue // compass, bypass and the like
+		}
 		tight := m[5] == m[4] && m[9] == m[8]
+		if key == "PASS" && sep == ":" {
+			continue // the output of a test run
+		}
 		if value == "" || (sep == "=" && (value[0] == '=' || value[0] == '~')) || (sep == ":" && (value[0] == ':' || strings.HasPrefix(value, "//"))) {
 			continue // nothing assigned, a comparison, a scope operator or a URL scheme
 		}
@@ -184,7 +188,13 @@ func redactAssignments(line string, kind textKind) string {
 				continue
 			}
 			v := value[len(quote) : len(quote)+n]
-			if reference.MatchString(v) || harmlessValues[strings.ToLower(v)] || (!env && (len(v) < 8 || strings.ContainsAny(v, " \t"))) {
+			if reference.MatchString(v) || harmlessValues[strings.ToLower(v)] {
+				continue
+			}
+			// a short value, or one with spaces, is also a secret unless the key
+			// only describes one (token_type), or it is a version or a UI sentence
+			spaced := strings.ContainsAny(v, " \t")
+			if !env && (len(v) < 8 || spaced) && (describes(key) || versionLike.MatchString(v) || (spaced && kind == codeText)) {
 				continue
 			}
 			start, end = m[1]+len(quote), m[1]+len(quote)+n

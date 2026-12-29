@@ -3,6 +3,8 @@ package ai
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -207,6 +209,102 @@ func TestValidatorWarnsOnUnquotedSecrets(t *testing.T) {
 	for _, l := range []string{"Tokens: never log them.", "`DB_PASSWORD` comes from the environment.", "Secrets live in `secrets/` and are not committed."} {
 		if got := codes(Validate(filledContext("- "+l+"\n"), nil)); got != "" {
 			t.Errorf("%q: warnings = %q, want none", l, got)
+		}
+	}
+}
+
+// D7: the forms QA still found in a prompt. Every value holds "Qz" and a number.
+func TestHardSecretFormsNeverReachAnyPrompt(t *testing.T) {
+	ctx := context.Background()
+	list := func(changed string) string {
+		var b strings.Builder
+		b.WriteString("auth:\n  tokens:\n")
+		for i := 1; i <= 12; i++ {
+			v := fmt.Sprintf("Qz90item%d", i)
+			if i == 9 {
+				v = changed
+			}
+			fmt.Fprintf(&b, "    - %s\n", v)
+		}
+		return b.String()
+	}
+	files := map[string]string{
+		"conf.json":  "{\n  \"password\": \"Qz01ab\",\n  \"secret\": \"Qz02 two words\",\n  \"keep\": \"KEEPjson\"\n}\n",
+		"app.yaml":   "password: \"Qz03\"\nclient_secret: 'Qz04 yy zz'\nkeep: KEEPyaml\n",
+		"block.yaml": "db:\n  password: |\n    Qz05block\n    Qz06second\n  keep: KEEPblock\ntokens:\n  - Qz07plain\n  - \"Qz08quoted\"\nother:\n  - KEEPlist\napi_key:\n  Qz09next\n",
+		"deploy.yaml": "env:\n  - name: DB_PASSWORD\n    value: Qz10k8s\n  - value: \"Qz11 before\"\n    name: API_TOKEN\n" +
+			"  - name: DB_HOST\n    value: KEEPhost\n  - name: SMTP_PASS\n    value: |\n      Qz12folded\n",
+		"task.json":    "[\n  {\"name\": \"DB_PASSWORD\", \"value\": \"Qz13inline\"},\n  {\n    \"name\": \"TOKEN\",\n    \"value\": \"Qz14two\"\n  }\n]\n",
+		"run.sh":       "DB_PASS=Qz15\nPWD=Qz16\n_auth=Qz17\ntool --password Qz18flag --token \"Qz19 flag\"\ntool -password Qz20go --api-key Qz21\n",
+		"args.yaml":    "args:\n  - --token\n  - Qz22argv\ncommand: [\"x\", \"--password\", \"Qz23arr\"]\n",
+		"README.md":    "# App\n\n```yaml\ntokens:\n  - Qzfence\n```\n\nnpm --token Qz25readme\n\npassword:\n  Qz26nextline\n\nKEEPprose\n",
+		"config.toml":  "secret = \"\"\"\nQz27toml\n\"\"\"\ntokens = [\n  \"Qz28array\",\n]\nname = \"KEEPtoml\"\n",
+		"main.py":      "password = \"Qz29\"\nkeep = \"KEEPpy\"\n",
+		"service.yaml": list("Qz91after"),
+	}
+	dir, s := fakeEnv(t)
+	r := newTestRepo(t)
+	for name := range files {
+		r.write(name, "start\n")
+	}
+	// only one item deep inside a list changes: the key is not part of the hunk
+	r.write("service.yaml", list("Qz92before"))
+	r.commit("init")
+	for name, body := range files {
+		r.write(name, body)
+	}
+	leaked := regexp.MustCompile(`Qz\w+`)
+	prompts := map[string]string{}
+	for _, task := range []string{TaskReview, TaskCommitMessage} {
+		if _, err := s.Run(ctx, Request{Repo: r.repo(), Task: task, Mode: ModeFull, Provider: "claude"}); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(filepath.Join(dir, "claude.prompt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		prompts[task] = string(b)
+	}
+	gen, _, err := generationPrompt(ctx, r.repo(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompts["generate"] = gen
+	for task, p := range prompts {
+		for _, v := range leaked.FindAllString(p, -1) {
+			t.Errorf("%s: leaked %s", task, v)
+		}
+	}
+	// the files are still reviewed, only the values are masked
+	for _, keep := range []string{"KEEPjson", "KEEPyaml", "KEEPblock", "KEEPlist", "KEEPhost", "KEEPprose", "KEEPtoml", "KEEPpy", "DB_PASSWORD", "[REDACTED]"} {
+		if !strings.Contains(prompts[TaskReview], keep) {
+			t.Errorf("review: %q is missing", keep)
+		}
+	}
+}
+
+func TestOrdinaryLinesAreNotMasked(t *testing.T) {
+	for _, in := range []string{
+		"{\"token_type\": \"Bearer\"}", "\"jsonwebtoken\": \"^9.0.0\"", "tokenEndpoint: \"/oauth\"", "compass: \"north\"", "bypass: \"never\"",
+		"--- PASS: TestParse (0.00s)", "PASS: 12 checks", "docker login --password-stdin", "gh --token-file token.txt", "psql --no-password mydb",
+		"Pass --token when calling the API.", "tool --token $API_TOKEN", "tool --password <password>", "exec.Command(\"x\", \"--token\", tok)",
+		"secrets:\n  inherit", "env:\n  - name: DB_HOST\n    value: db", "- name: DB_PASSWORD_FILE\n  value: /run/pw",
+		"Secrets:\n- never commit them\n- `middleware/auth2.go` reads them", "Tokens:\n  - are stored in the keychain",
+		"password:\nThe user picks one.", "- name: DB_PASSWORD\n  valueFrom:\n    secretKeyRef:\n      name: db\n      key: url",
+	} {
+		if out := Redact(in); out != in {
+			t.Errorf("over-redacted: %q -> %q", in, out)
+		}
+	}
+}
+
+func TestValidatorWarnsOnHardSecretForms(t *testing.T) {
+	for _, l := range []string{
+		`"password": "abc123"`, `secret: "two words"`, "password: |\n    abc123xyz", "tokens:\n  - abc123xyz", "password:\n  abc123xyz",
+		"- name: DB_PASSWORD\n  value: abc123", "DB_PASS=abc123", "PWD=abc123", "_auth=abc123", "tool --password abc123", "tool --token abc123",
+	} {
+		if got := codes(Validate(filledContext("- rule\n\n"+l+"\n"), nil)); got != "secret" {
+			t.Errorf("%q: warnings = %q, want secret", l, got)
 		}
 	}
 }

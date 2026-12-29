@@ -37,8 +37,9 @@ type PromptInput struct {
 	Material                *gitx.Material
 	Recent                  []string // recent commit subjects, newest first (style hint)
 	Branch                  string
-	Docs                    []Doc             // project rules and README (review only)
-	Functions               map[string]string // path -> patch widened to whole functions
+	Docs                    []Doc                        // project rules and README (review only)
+	Functions               map[string]string            // path -> patch widened to whole functions
+	Hidden                  map[string]map[string]string // path -> line -> masked line, see hiddenLines
 }
 
 // How much of a changed file the model got.
@@ -153,14 +154,14 @@ func BuildPrompt(in PromptInput) Built {
 	left := b.total
 	for _, i := range cands {
 		f := m.Files[i]
-		p := redactFile(f.Path, f.Patch)
+		p := redactPatch(f.Path, f.Patch, in.Hidden[f.Path])
 		limit := min(b.perFile, left)
 		context := "lines"
 		if f.Untracked || f.Status == "D" {
 			context = "function" // the patch is the whole file
 		}
 		if wide, ok := in.Functions[f.Path]; ok {
-			if w := redactFile(f.Path, wide); len(w) <= limit {
+			if w := redactPatch(f.Path, wide, in.Hidden[f.Path]); len(w) <= limit {
 				p, context = w, "function"
 			}
 		}
