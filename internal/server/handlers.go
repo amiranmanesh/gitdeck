@@ -378,7 +378,7 @@ func (s *Server) afterWrite(e *RepoEntry) {
 }
 
 // handleRepoPref hides, unhides or labels one repository in the sidebar.
-// Nothing on disk is touched; the choice only lives in gitdeck's config.
+// Nothing on disk is touched; the choice only lives in GitDeck's config.
 func (s *Server) handleRepoPref(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Hidden *bool   `json:"hidden"`

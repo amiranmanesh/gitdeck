@@ -28,7 +28,7 @@ function Welcome() {
       ) : none ? (
         <>
           <h1>Pick a folder with your projects</h1>
-          <p class="dimtxt">gitdeck finds every Git repository inside it, nested ones too, and keeps their graph, changes and branches one click apart.</p>
+          <p class="dimtxt">GitDeck finds every Git repository inside it, nested ones too, and keeps their graph, changes and branches one click apart.</p>
           <button class="btn primary" onClick={addFolder}>
             <Icon name="folder" /> Add a folder
           </button>
@@ -75,10 +75,10 @@ export function App() {
 
   const r = current.value;
   useEffect(() => {
-    document.title = r ? `${r.name} · gitdeck` : "gitdeck";
+    document.title = r ? `${r.name} · GitDeck` : "GitDeck";
   }, [r?.name]);
 
-  if (!sess) return <div class="boot">Starting gitdeck…</div>;
+  if (!sess) return <div class="boot">Starting GitDeck…</div>;
   if (sess.authRequired && !sess.authed) return <Login />;
 
   const t = tab.value;

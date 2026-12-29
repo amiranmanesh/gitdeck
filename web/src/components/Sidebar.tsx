@@ -154,7 +154,7 @@ export function Sidebar() {
   const removeWs = async (id: string, path: string) => {
     const ok = await confirm({
       title: "Remove this folder?",
-      message: `gitdeck stops listing the repositories under ${path}. Nothing is deleted from disk.`,
+      message: `GitDeck stops listing the repositories under ${path}. Nothing is deleted from disk.`,
       submit: "Remove folder",
       danger: false,
     });
@@ -162,7 +162,7 @@ export function Sidebar() {
     try {
       await api.removeWorkspace(id);
       await loadState();
-      toast("ok", "Folder removed from gitdeck");
+      toast("ok", "Folder removed from GitDeck");
     } catch (e) {
       toast("err", (e as Error).message);
     }
@@ -171,7 +171,7 @@ export function Sidebar() {
   return (
     <aside class={"sidebar" + (sidebarOpen.value ? " open" : "")} aria-label="Repositories">
       <div class="sbhead">
-        <div class="brand" aria-label="gitdeck">
+        <div class="brand" aria-label="GitDeck">
           <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true">
             <path d="M9 26V6" fill="none" stroke="var(--l0)" stroke-width="2.6" stroke-linecap="round" />
             <path d="M9 22c0-5 13-2 13-7v-2c0-5-13-3-13-7" fill="none" stroke="var(--l1)" stroke-width="2.6" stroke-linecap="round" />
@@ -179,7 +179,7 @@ export function Sidebar() {
             <circle cx="22" cy="15" r="2.6" fill="var(--l1)" />
             <circle cx="9" cy="6" r="3.4" fill="var(--accent)" />
           </svg>
-          <span>gitdeck</span>
+          <span>GitDeck</span>
         </div>
         <div class="sbtools">
           <button class="iconbtn" title="Rescan folders" aria-label="Rescan folders" onClick={() => api.rescan().then(loadState).catch((e) => toast("err", e.message))}>
@@ -255,7 +255,7 @@ export function Sidebar() {
                     <span class="hidn">{nHidden}</span>
                   </button>
                 )}
-                <button class="iconbtn sm" aria-label={`Remove folder ${w.path}`} title="Remove folder from gitdeck" onClick={() => removeWs(w.id, w.path)}>
+                <button class="iconbtn sm" aria-label={`Remove folder ${w.path}`} title="Remove folder from GitDeck" onClick={() => removeWs(w.id, w.path)}>
                   <Icon name="x" size={13} />
                 </button>
               </header>

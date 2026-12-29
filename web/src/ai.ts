@@ -106,7 +106,7 @@ export async function openAiSettings() {
   const custom = !known && s.provider ? s.model : "";
   const v = await ask({
     title: "AI settings",
-    message: "gitdeck talks to the Claude Code or Codex command line tool that is already signed in on this Mac. No API key is needed. The changes you ask about (never files like .env or keys) are sent to the provider you pick.",
+    message: "GitDeck talks to the Claude Code or Codex command line tool that is already signed in on this Mac. No API key is needed. The changes you ask about (never files like .env or keys) are sent to the provider you pick.",
     submit: "Save",
     fields: [
       { name: "pick", label: "Provider and model", type: "select", value: `${s.provider}|${known ? s.model : ""}`, options },

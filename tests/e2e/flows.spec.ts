@@ -135,7 +135,7 @@ test("hard reset and branch delete require an explicit confirm", async ({ page }
   expect(git(r.path, "branch", "--list", "old").trim()).toBe("old");
 });
 
-test("live refresh: edits made outside gitdeck appear without reloading", async ({ page }) => {
+test("live refresh: edits made outside GitDeck appear without reloading", async ({ page }) => {
   const r = await freshRepo("live");
   await open(page, r.id, "changes");
   await expect(page.getByText("Working tree clean")).toBeVisible();
@@ -159,6 +159,6 @@ test("adding and removing a folder", async ({ page }, info) => {
   const dlg = page.getByRole("dialog");
   if (await dlg.isVisible().catch(() => false)) await dlg.getByRole("button", { name: /Remove/ }).click();
   await expect(sb.getByRole("button", { name: new RegExp(`Remove folder .*${real.split("/").pop()}`) })).toHaveCount(0);
-  // nothing on disk is touched by removing a folder from gitdeck
+  // nothing on disk is touched by removing a folder from GitDeck
   expect(existsSync(r.path)).toBe(true);
 });

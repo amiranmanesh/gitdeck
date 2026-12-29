@@ -1,4 +1,4 @@
-# gitdeck
+# GitDeck
 
 A personal Git control center for macOS. Point it at folders that hold many repositories and see all of them at once: a Git Graph style history, uncommitted changes, branches, and a full set of Git actions. It stays reachable in any browser while the Mac app is closed.
 
@@ -55,18 +55,18 @@ open build/GitDeck.app          # or: make install-app  (copies to ~/Application
 
 The app is **not signed or notarized**. On first launch, right-click it and choose Open. Cmd+O adds a folder with the native picker; Cmd+Shift+B opens the same panel in your browser; the menu-bar icon has the same shortcuts.
 
-<img src="docs/screenshots/icon-512.png" width="128" alt="gitdeck icon" align="right">
+<img src="docs/screenshots/icon-512.png" width="128" alt="GitDeck icon" align="right">
 
 The icon (a trunk, a feature branch that forks and merges back, and an amber HEAD) is drawn in `packaging/icon/*.svg`; `packaging/icon/build.sh` regenerates `AppIcon.icns`, the menu-bar template image and the web favicon.
 
 ## Using it
 
-- **Add a folder**: the `+` in the sidebar (browser: type or browse a path; app: native picker). gitdeck scans it recursively and skips `node_modules`, `vendor`, `.build` and similar. Remove a folder with its `x`; files on disk are never touched.
+- **Add a folder**: the `+` in the sidebar (browser: type or browse a path; app: native picker). GitDeck scans it recursively and skips `node_modules`, `vendor`, `.build` and similar. Remove a folder with its `x`; files on disk are never touched.
 - **Keep a busy folder tidy**: each folder in the sidebar can be folded with its chevron (`Collapse all` / `Expand all` for many folders). In a repo's `...` menu (or right-click) you can **hide** it from the list (the eye button on the folder header shows or hides the hidden ones, and `Cmd+K` still finds them), **move** it to the top, up or down (also drag and drop, or `Alt+Up` / `Alt+Down` on a focused repo), and give it a **colored label** with your own text (up to 24 characters, 9 colors). All of this is stored in `config.json` under `layout` and syncs to every open window.
 - **Switch fast**: `Cmd+K` (or `Ctrl+K`) opens the switcher with fuzzy search over name, path and branch.
 - **Graph**: lanes, merge curves, labels for branches, remotes, tags and HEAD, and an "Uncommitted changes" row on top. Click a commit for its files and diff. Right-click or the `...` button for checkout, branch, cherry-pick, revert, reset (soft, mixed, hard) and more.
 - **Changes**: staged, unstaged and untracked files with diffs. Stage or unstage per file or per block, commit, amend. Discard asks first.
-- **Syntax colors in diffs**: in Changes and in a commit's "File changes", gitdeck works out the language of each file from its name (`Dockerfile`, `go.mod`, `.gitignore`...), its extension, a shebang (`#!/usr/bin/env python3`) or the content, and colors the diff with it. About 30 languages are covered: JavaScript, TypeScript, Go, Python, Rust, Java, Kotlin, Swift, C/C++, C#, PHP, Ruby, Shell, SQL, HTML, XML, CSS, SCSS, JSON, YAML, TOML, Markdown, Dockerfile, Makefile, Terraform and more. A small chip with the language name sits in the file header; click it to turn colors off or on (the choice is remembered in this browser). Unknown file types stay plain. Highlighting runs in the page, without network access or extra dependencies.
+- **Syntax colors in diffs**: in Changes and in a commit's "File changes", GitDeck works out the language of each file from its name (`Dockerfile`, `go.mod`, `.gitignore`...), its extension, a shebang (`#!/usr/bin/env python3`) or the content, and colors the diff with it. About 30 languages are covered: JavaScript, TypeScript, Go, Python, Rust, Java, Kotlin, Swift, C/C++, C#, PHP, Ruby, Shell, SQL, HTML, XML, CSS, SCSS, JSON, YAML, TOML, Markdown, Dockerfile, Makefile, Terraform and more. A small chip with the language name sits in the file header; click it to turn colors off or on (the choice is remembered in this browser). Unknown file types stay plain. Highlighting runs in the page, without network access or extra dependencies.
 - **Branches**: create, checkout, rename, delete, merge (fast-forward or merge commit), rebase, stash, tags. Fetch, pull and push have a remote picker. A merge or rebase in progress shows Continue and Abort.
 - Anything destructive (hard reset, force push, branch delete, discard) needs an explicit confirmation.
 - The page refreshes by itself when files or refs change, also for changes made in a terminal.
@@ -77,7 +77,7 @@ The icon (a trunk, a feature branch that forks and merges back, and an amber HEA
 
 ## AI: commit messages and change reports
 
-gitdeck can ask the **Claude Code** or **Codex** command line tool that is already installed and signed in on your Mac. It uses your normal subscription login: **no API key** is needed or read, and `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and similar variables are removed before the tool starts, so it can never bill a key by accident.
+GitDeck can ask the **Claude Code** or **Codex** command line tool that is already installed and signed in on your Mac. It uses your normal subscription login: **no API key** is needed or read, and `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and similar variables are removed before the tool starts, so it can never bill a key by accident.
 
 ![AI report](docs/screenshots/ai-full-1440.png)
 
@@ -97,7 +97,7 @@ The screenshots come from the test suite, which uses a stand-in model so the run
 
 ### What leaves your Mac
 
-The diff you ask about goes to the provider you picked (Anthropic or OpenAI), the same as using that tool yourself. Before that, gitdeck:
+The diff you ask about goes to the provider you picked (Anthropic or OpenAI), the same as using that tool yourself. Before that, GitDeck:
 
 - never sends files with sensitive names (`.env*`, keys, `*.pem`, credentials, secrets, `.npmrc` and similar): they are listed as "content withheld";
 - redacts strings that look like tokens, passwords or private keys;
@@ -121,7 +121,7 @@ Limits: answers are one piece (no streaming), speed and cost depend on the provi
 
 ### Reaching it from another device
 
-Set `"bind": "0.0.0.0"` (or a specific LAN address) and restart. gitdeck then refuses every request until you sign in with the token (cookie, HttpOnly + SameSite=Strict, or `Authorization: Bearer <token>`). There is no TLS: use it on a trusted network or put it behind a tunnel or reverse proxy that adds TLS. Write actions are never available without auth.
+Set `"bind": "0.0.0.0"` (or a specific LAN address) and restart. GitDeck then refuses every request until you sign in with the token (cookie, HttpOnly + SameSite=Strict, or `Authorization: Bearer <token>`). There is no TLS: use it on a trusted network or put it behind a tunnel or reverse proxy that adds TLS. Write actions are never available without auth.
 
 ## Security model
 

@@ -194,7 +194,7 @@ export function ConnectionBanner() {
   return (
     <div class="banner warn" role="alert">
       <Icon name="warn" />
-      <span>Lost connection to the gitdeck daemon. Retrying…</span>
+      <span>Lost connection to the GitDeck daemon. Retrying…</span>
     </div>
   );
 }
@@ -335,7 +335,7 @@ export function FolderPicker() {
     <div class="scrim" onMouseDown={(e) => e.target === e.currentTarget && fp.resolve(null)}>
       <div class="dialog picker" role="dialog" aria-modal="true" aria-label="Choose a folder" onKeyDown={(e) => e.key === "Escape" && fp.resolve(null)}>
         <h2>Choose a folder</h2>
-        <p class="dmsg">Pick a folder that contains your Git projects. gitdeck finds every repository inside it, nested ones too.</p>
+        <p class="dmsg">Pick a folder that contains your Git projects. GitDeck finds every repository inside it, nested ones too.</p>
         <form
           class="pathrow"
           onSubmit={(e) => {

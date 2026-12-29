@@ -1,4 +1,4 @@
-// Package config stores gitdeck settings and the list of workspaces.
+// Package config stores GitDeck settings and the list of workspaces.
 package config
 
 import (
@@ -22,7 +22,7 @@ type Workspace struct {
 	Path string `json:"path"`
 }
 
-// Config is persisted as config.json (mode 0600) in the gitdeck home.
+// Config is persisted as config.json (mode 0600) in the GitDeck home.
 type Config struct {
 	Bind       string      `json:"bind"` // 127.0.0.1 by default; any other address requires the token
 	Port       int         `json:"port"`

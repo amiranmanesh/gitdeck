@@ -28,7 +28,7 @@ async function req<T>(method: string, path: string, body?: unknown, signal?: Abo
     res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: "same-origin", signal });
   } catch (e) {
     if (signal?.aborted) throw new ApiError(0, "aborted", "Cancelled");
-    throw new ApiError(0, "offline", "Cannot reach the gitdeck daemon. Check that it is running (make up).");
+    throw new ApiError(0, "offline", "Cannot reach the GitDeck daemon. Check that it is running (make up).");
   }
   const text = await res.text();
   let data: any = null;

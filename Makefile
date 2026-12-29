@@ -1,4 +1,4 @@
-# gitdeck: a multi-repo Git control center for macOS.
+# GitDeck: a multi-repo Git control center for macOS.
 #   make dev        live-reload the UI against a dev daemon (port 47824, own config)
 #   make build      web UI + daemon + GitDeck.app into ./build
 #   make up / down  run the daemon in the background without launchd
@@ -82,7 +82,7 @@ up: $(DAEMON)
 	@if curl -fs --max-time 1 http://127.0.0.1:$(PORT)/api/health >/dev/null; then echo "already running on port $(PORT)"; exit 0; fi
 	@nohup $(DAEMON) serve --port $(PORT) >$(BUILD)/gitdeckd.log 2>&1 </dev/null & echo $$! >$(BUILD)/gitdeckd.pid
 	@for i in $$(seq 1 50); do curl -fs --max-time 1 http://127.0.0.1:$(PORT)/api/health >/dev/null && break; sleep 0.1; done
-	@curl -fs --max-time 1 http://127.0.0.1:$(PORT)/api/health >/dev/null && echo "gitdeck is up: http://127.0.0.1:$(PORT)" || (echo "did not start, see $(BUILD)/gitdeckd.log"; exit 1)
+	@curl -fs --max-time 1 http://127.0.0.1:$(PORT)/api/health >/dev/null && echo "GitDeck is up: http://127.0.0.1:$(PORT)" || (echo "did not start, see $(BUILD)/gitdeckd.log"; exit 1)
 
 down:
 	@if [ -f $(BUILD)/gitdeckd.pid ]; then kill $$(cat $(BUILD)/gitdeckd.pid) 2>/dev/null && echo "stopped"; rm -f $(BUILD)/gitdeckd.pid; else echo "no pid file; nothing started by 'make up'"; fi

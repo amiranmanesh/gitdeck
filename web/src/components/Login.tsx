@@ -33,8 +33,8 @@ export function Login() {
           <circle cx="10" cy="25" r="3" fill="var(--l2)" />
           <circle cx="22" cy="22" r="3" fill="var(--accent)" />
         </svg>
-        <h1>Sign in to gitdeck</h1>
-        <p class="dimtxt">This gitdeck is reachable over the network, so it asks for the access token. It is stored in the config file on the Mac.</p>
+        <h1>Sign in to GitDeck</h1>
+        <p class="dimtxt">This GitDeck is reachable over the network, so it asks for the access token. It is stored in the config file on the Mac.</p>
         <label class="field">
           <span class="flabel">Access token</span>
           <input type="password" autocomplete="current-password" value={token} onInput={(e) => setToken((e.target as HTMLInputElement).value)} autoFocus />

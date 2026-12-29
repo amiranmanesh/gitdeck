@@ -1,4 +1,4 @@
-// Command gitdeckd is the gitdeck daemon: it serves the web UI and the
+// Command gitdeckd is the GitDeck daemon: it serves the web UI and the
 // git API on a local port so the panel works with or without the Mac app.
 package main
 
@@ -51,7 +51,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Print(`gitdeckd - gitdeck daemon
+	fmt.Print(`gitdeckd - GitDeck daemon
 
 Usage:
   gitdeckd [serve] [--home DIR] [--bind ADDR] [--port N] [--ui DIR]

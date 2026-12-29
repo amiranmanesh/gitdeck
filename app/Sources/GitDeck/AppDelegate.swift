@@ -48,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false)
-        window.title = "gitdeck"
+        window.title = "GitDeck"
         window.minSize = NSSize(width: 360, height: 480)
         window.backgroundColor = bg
         window.isReleasedWhenClosed = false
@@ -57,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         if !window.setFrameUsingName("GitDeckMain") { window.center() }
         window.setFrameAutosaveName("GitDeckMain")
         window.makeKeyAndOrderFront(nil)
-        webView.loadHTMLString(page(title: "Starting gitdeck…", body: ""), baseURL: nil)
+        webView.loadHTMLString(page(title: "Starting GitDeck…", body: ""), baseURL: nil)
     }
 
     func showWindow() {
@@ -76,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             await MainActor.run {
                 if let err = err {
                     self.loadedUI = false
-                    self.webView.loadHTMLString(self.page(title: "gitdeck can't reach its daemon", body: "\(err.description)<p class=\"hint\">Press ⌘R to try again.</p>"), baseURL: nil)
+                    self.webView.loadHTMLString(self.page(title: "GitDeck can't reach its daemon", body: "\(err.description)<p class=\"hint\">Press ⌘R to try again.</p>"), baseURL: nil)
                 } else {
                     self.log("daemon ready", since: t)
                     self.loadedUI = true
@@ -111,7 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         loadedUI = false
-        webView.loadHTMLString(page(title: "gitdeck can't reach its daemon", body: "\(error.localizedDescription)<p class=\"hint\">Press ⌘R to try again.</p>"), baseURL: nil)
+        webView.loadHTMLString(page(title: "GitDeck can't reach its daemon", body: "\(error.localizedDescription)<p class=\"hint\">Press ⌘R to try again.</p>"), baseURL: nil)
     }
 
     // MARK: JS bridge (window.webkit.messageHandlers.gitdeck)
@@ -138,7 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = false
         panel.prompt = "Add folder"
-        panel.message = "Choose a folder. gitdeck finds every git repository inside it."
+        panel.message = "Choose a folder. GitDeck finds every git repository inside it."
         panel.beginSheetModal(for: window) { resp in
             done(resp == .OK ? panel.url?.path : nil)
         }
@@ -160,16 +160,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             return m
         }
 
-        let appMenu = submenu("gitdeck")
-        add(appMenu, "About gitdeck", #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
+        let appMenu = submenu("GitDeck")
+        add(appMenu, "About GitDeck", #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
         appMenu.addItem(.separator())
         add(appMenu, "Add Folder…", #selector(addFolderMenu), "o", target: self)
         add(appMenu, "Open in Browser", #selector(openInBrowser), "b", [.command, .shift], target: self)
         appMenu.addItem(.separator())
-        add(appMenu, "Hide gitdeck", #selector(NSApplication.hide(_:)), "h")
+        add(appMenu, "Hide GitDeck", #selector(NSApplication.hide(_:)), "h")
         add(appMenu, "Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option])
         appMenu.addItem(.separator())
-        add(appMenu, "Quit gitdeck", #selector(NSApplication.terminate(_:)), "q")
+        add(appMenu, "Quit GitDeck", #selector(NSApplication.terminate(_:)), "q")
 
         let edit = submenu("Edit")
         add(edit, "Undo", Selector(("undo:")), "z")
@@ -199,24 +199,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private func buildStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let b = statusItem.button {
-            // The gitdeck mark (template, so macOS tints it for light/dark menu bars); the SF Symbol is only a fallback.
+            // The GitDeck mark (template, so macOS tints it for light/dark menu bars); the SF Symbol is only a fallback.
             var img: NSImage? = nil
             if let url = Bundle.main.url(forResource: "MenuBarIcon@2x", withExtension: "png"), let i = NSImage(contentsOf: url) {
                 i.size = NSSize(width: 18, height: 18)
-                i.accessibilityDescription = "gitdeck"
+                i.accessibilityDescription = "GitDeck"
                 img = i
             } else {
-                img = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: "gitdeck")
+                img = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: "GitDeck")
             }
             img?.isTemplate = true
             b.image = img
-            b.toolTip = "gitdeck"
+            b.toolTip = "GitDeck"
         }
         let m = NSMenu()
-        let open = NSMenuItem(title: "Open gitdeck", action: #selector(showFromMenu), keyEquivalent: ""); open.target = self
+        let open = NSMenuItem(title: "Open GitDeck", action: #selector(showFromMenu), keyEquivalent: ""); open.target = self
         let browser = NSMenuItem(title: "Open in Browser", action: #selector(openInBrowser), keyEquivalent: ""); browser.target = self
         let add = NSMenuItem(title: "Add Folder…", action: #selector(addFolderMenu), keyEquivalent: ""); add.target = self
-        let quit = NSMenuItem(title: "Quit gitdeck", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        let quit = NSMenuItem(title: "Quit GitDeck", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         m.addItem(open); m.addItem(browser); m.addItem(add); m.addItem(.separator()); m.addItem(quit)
         statusItem.menu = m
     }

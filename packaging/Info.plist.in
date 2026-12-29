@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key><string>GitDeck</string>
-  <key>CFBundleDisplayName</key><string>gitdeck</string>
+  <key>CFBundleDisplayName</key><string>GitDeck</string>
   <key>CFBundleIdentifier</key><string>dev.gitdeck.app</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleExecutable</key><string>GitDeck</string>

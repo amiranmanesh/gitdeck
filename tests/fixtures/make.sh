@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds a disposable workspace of git repos for gitdeck tests.
+# Builds a disposable workspace of git repos for GitDeck tests.
 # Usage: make.sh <target-dir>   (refuses anything outside /tmp, /private/tmp or a _scratch folder)
 set -eu
 

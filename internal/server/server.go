@@ -1,4 +1,4 @@
-// Package server is the HTTP/WebSocket face of gitdeck: it owns the repo
+// Package server is the HTTP/WebSocket face of GitDeck: it owns the repo
 // registry, the file watcher and the embedded web UI.
 package server
 
