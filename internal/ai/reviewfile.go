@@ -148,6 +148,10 @@ func (x *FileIndex) exists(p string) bool {
 		return false
 	}
 	clean := path.Clean(p)
+	// the context file may name itself before it has ever been saved
+	if clean == ContextFile || clean == path.Dir(ContextFile) || clean == path.Base(ContextFile) {
+		return true
+	}
 	if x.files[clean] || x.dirs[clean] || (!strings.Contains(p, "/") && x.bases[clean]) {
 		return true
 	}

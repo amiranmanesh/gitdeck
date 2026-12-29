@@ -312,6 +312,29 @@ func TestFindingsAreCheckedAgainstTheCode(t *testing.T) {
 	}
 }
 
+// Models leave the line number out, or write a placeholder for it. The path still has to
+// match, and a sentence that only starts with a path keeps it.
+func TestFindingLocationWithoutLineNumber(t *testing.T) {
+	answer := "## Questions and guesses\n" +
+		"- `pay.go:` the total may overflow\n  > total := cents * count\n" +
+		"- `pay.go:LINE` same, with a placeholder\n  > total := cents * count\n" +
+		"- `pay.go` and `pay_test.go` are cut off\n"
+	_, list, _ := ParseFindings(answer)
+	if len(list) != 3 {
+		t.Fatalf("findings=%+v", list)
+	}
+	verifyFindings(list, map[string]string{"pay.go": "@@ -1 +1 @@\n+total := cents * count\n"},
+		func(string) (string, bool) { return "", false })
+	for i, f := range list[:2] {
+		if !f.Verified || f.File != "pay.go" || f.Line != 1 {
+			t.Errorf("finding %d: %+v", i, f)
+		}
+	}
+	if want := "`pay.go` and `pay_test.go` are cut off"; list[2].Text != want {
+		t.Errorf("text = %q, want %q", list[2].Text, want)
+	}
+}
+
 func TestAnswerWithoutFindingSections(t *testing.T) {
 	rest, list, checked := ParseFindings("## Summary\n- `a.go` fine\n")
 	if checked || len(list) != 0 || !strings.Contains(rest, "a.go") {

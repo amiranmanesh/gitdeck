@@ -84,6 +84,7 @@ func TestValidatePaths(t *testing.T) {
 	}
 	good := "- `internal/server/handlers.go:12`, `handlers.go`, `internal/server/`, `web/src`, `./go.mod`, `internal/new.go`, `bin/tool`\n" +
 		"- `web/**/*.tsx`, `*.go`, `internal/*`, [doc](go.mod), [site](https://example.com/a/b.md)\n" +
+		"- this file, before its first save: `.gitdeck/review.md`, `.gitdeck/`, `review.md`\n" +
 		"- not paths: `net/http`, `text/plain`, `errors.Is`, `fmt.Errorf(\"x: %w\", err)`, `GET /api/x`, `.env`, `~/x.json`, `POST`\n" +
 		"```\n`nope/in/fence.go`\n```\n<!-- `nope/comment.go` -->\n"
 	if w := Validate(filledContext(good), idx); len(w) != 0 {

@@ -31,6 +31,7 @@ var (
 	noneItem    = regexp.MustCompile(`^[\W_]*(?i:none|no (definite )?(issues?|questions?)|nothing|هیچ)[^\n]{0,60}$`)
 	codeSpan    = regexp.MustCompile("`([^`\\s]+?)(?::(\\d+)(?:[-–]\\d+)?)?`")
 	bareLoc     = regexp.MustCompile(`^\**([\w./@-]+\.[A-Za-z0-9]+):(\d+)`)
+	moreNames   = regexp.MustCompile(`^\s*(?:,|&|and\s|و\s)`)
 )
 
 // ParseFindings takes the two findings sections out of a review. checked is false when
@@ -113,7 +114,7 @@ func parseFinding(kind string, lines []string) (Finding, bool) {
 		text = text[len(m[0]):]
 	} else {
 		for _, m := range codeSpan.FindAllStringSubmatchIndex(text, -1) {
-			name := text[m[2]:m[3]]
+			name, _, _ := strings.Cut(text[m[2]:m[3]], ":") // "a.go:" or "a.go:LINE"
 			if !strings.ContainsAny(name, "./") || strings.ContainsAny(name, "()=\"'") {
 				continue
 			}
@@ -121,7 +122,7 @@ func parseFinding(kind string, lines []string) (Finding, bool) {
 			if m[4] >= 0 {
 				f.Line = atoi(text[m[4]:m[5]])
 			}
-			if strings.Trim(text[:m[0]], "* ") == "" {
+			if strings.Trim(text[:m[0]], "* ") == "" && !moreNames.MatchString(text[m[1]:]) {
 				text = text[m[1]:] // the location leads the sentence: it is shown on its own
 			}
 			break
