@@ -317,21 +317,43 @@ export function FolderPicker() {
   const [err, setErr] = useState("");
   const [typed, setTyped] = useState("");
   const [hidden, setHidden] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // Only the newest request may change what the picker shows. Without this a slow
+  // answer (the starting home folder) can land after the user already went deeper,
+  // and "Use this folder" would then pick the wrong folder.
+  const seq = useRef(0);
+  const pathInput = useRef<HTMLInputElement>(null);
 
   const go = (p?: string, h = hidden) => {
+    const mine = ++seq.current;
     setErr("");
+    setBusy(true);
     api
       .fs(p, h)
       .then((d) => {
+        if (mine !== seq.current) return;
         setData(d);
         setTyped(d.path);
+        setBusy(false);
       })
-      .catch((e: Error) => setErr(e.message));
+      .catch((e: Error) => {
+        if (mine !== seq.current) return;
+        setErr(e.message);
+        setBusy(false);
+      });
   };
+  const open = !!fp;
   useEffect(() => {
-    if (fp) go();
+    if (open) {
+      // start clean: nothing left over from the last time the picker was open
+      setData(null);
+      setTyped("");
+      go();
+    } else {
+      seq.current++; // drop answers that are still on their way
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [!!fp]);
+  }, [open]);
 
   if (!fp) return null;
   return (
@@ -343,10 +365,11 @@ export function FolderPicker() {
           class="pathrow"
           onSubmit={(e) => {
             e.preventDefault();
-            go(typed);
+            // read the field itself: state may not have re-rendered yet after a very fast type + Enter
+            go(pathInput.current ? pathInput.current.value : typed);
           }}
         >
-          <input value={typed} aria-label="Folder path" spellcheck={false} onInput={(e) => setTyped((e.target as HTMLInputElement).value)} />
+          <input ref={pathInput} value={typed} aria-label="Folder path" spellcheck={false} onInput={(e) => setTyped((e.target as HTMLInputElement).value)} />
           <button class="btn" type="submit">
             Go
           </button>
@@ -384,7 +407,7 @@ export function FolderPicker() {
           <button class="btn" onClick={() => fp.resolve(null)}>
             Cancel
           </button>
-          <button class="btn primary" disabled={!data} onClick={() => data && fp.resolve(data.path)}>
+          <button class="btn primary" disabled={!data || busy || typed !== data.path} title={data && typed !== data.path ? "Press Go to open the path you typed first" : undefined} onClick={() => data && !busy && typed === data.path && fp.resolve(data.path)}>
             Use this folder
           </button>
         </div>

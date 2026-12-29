@@ -64,7 +64,7 @@ export const api = {
   login: (token: string) => req<{ ok: boolean }>("POST", "/api/login", { token }),
   logout: () => req<{ ok: boolean }>("POST", "/api/logout"),
   state: () => req<StateResp>("GET", "/api/state"),
-  addWorkspace: (path: string) => req<{ added: boolean }>("POST", "/api/workspaces", { path }),
+  addWorkspace: (path: string, confirm = false) => req<{ added: boolean }>("POST", "/api/workspaces", { path, confirm: confirm || undefined }),
   removeWorkspace: (id: string) => req<{ ok: boolean }>("DELETE", `/api/workspaces/${id}`),
   rescan: () => req<{ ok: boolean }>("POST", "/api/rescan"),
   repoPref: (id: string, p: { hidden?: boolean; label?: string; color?: string }) => req<{ layout: Layout }>("PUT", `/api/layout/repos/${id}`, p),

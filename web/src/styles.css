@@ -1477,6 +1477,28 @@ kbd {
   accent-color: var(--accent);
 }
 
+/* Short screens (a phone on its side, 740x360): the commit box must not eat the file
+   list. The list keeps at least 190px and the whole panel scrolls when both do not fit. */
+@media (max-height: 520px) {
+  .changes {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .clist {
+    flex: 1 0 190px;
+  }
+  .commitbox {
+    padding-top: 6px;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+    gap: 4px;
+  }
+  .commitbox textarea {
+    min-height: 40px;
+    max-height: 96px;
+    height: 40px;
+  }
+}
+
 /* ---- branches --------------------------------------------------------------------------- */
 
 .branches {

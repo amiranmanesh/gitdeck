@@ -19,7 +19,7 @@
 - **Syntax colors in diffs.** The language is detected from the file name, a shebang or the content (about 30 languages), with no network access.
 - **AI helpers (optional).** Write a commit message or review a change with the Claude Code or Codex command line tool you already use. No API key. Sensitive files are never sent.
 - **Live.** The page refreshes by itself when files or refs change, also for changes made in a terminal.
-- **Light.** No Electron. One Go binary plus a thin Swift shell, about 11 MB resident when idle.
+- **Light.** No Electron. One Go binary plus a thin Swift shell. The daemon alone uses about 11-20 MB of RAM; the Mac app together with its WebKit helper processes uses about 101 MB.
 - **Responsive.** The same UI works from a 360 px phone to a wide desktop.
 
 | Changes with a syntax-colored diff | Quick switcher |
@@ -29,6 +29,14 @@
 | Web panel in a browser tab | On a phone (390 px) |
 |---|---|
 | <img src="docs/screenshots/web-panel-browser.png" alt="GitDeck open in a browser at 127.0.0.1:47823"> | <img src="docs/screenshots/graph-390.png" alt="Graph view on a phone" width="260"> |
+
+| Files tab with a syntax-colored file | Details resized to your taste |
+|---|---|
+| <img src="docs/screenshots/files-1440.png" alt="Files tab showing a folder tree and a Go file with line numbers and syntax colors"> | <img src="docs/screenshots/details-resized-1440.png" alt="Graph with the Details panel dragged wider"> |
+
+| Files tab on a phone (390 px) |
+|---|
+| <img src="docs/screenshots/files-390.png" alt="Files tab on a phone showing a file with line numbers" width="260"> |
 
 All screenshots are taken from a small demo workspace with made-up content (`docs/demo/make-demo.sh`, `docs/demo/shoot.mjs`).
 

@@ -1,6 +1,6 @@
 import { signal } from "@preact/signals";
 import { useState } from "preact/hooks";
-import { api } from "../api";
+import { api, ApiError } from "../api";
 import { dropRepo, editLabel, isCollapsed, moveRepo, orderedRepos, prefOf, setAllCollapsed, setCollapsed, setHidden, setLabel, shownHidden, toggleShowHidden } from "../layout";
 import { currentId, hasNative, layout, loadState, pickFolderNative, repos, scanning, selectRepo, session, sidebarOpen, switcherOpen, toast, workspaces } from "../store";
 import type { RepoView } from "../types";
@@ -12,7 +12,22 @@ export async function addFolder() {
   const path = hasNative() ? await pickFolderNative() : await pickFolderWeb();
   if (!path) return;
   try {
-    const r = await api.addWorkspace(path);
+    let r;
+    try {
+      r = await api.addWorkspace(path);
+    } catch (e) {
+      // A bare home folder or the disk root is rarely meant: ask before adding it.
+      if (!(e instanceof ApiError) || e.code !== "broad_root") throw e;
+      const ok = await confirm({
+        title: "Add this whole folder?",
+        message: e.message,
+        detail: path,
+        submit: "Add anyway",
+        danger: false,
+      });
+      if (!ok) return;
+      r = await api.addWorkspace(path, true);
+    }
     await loadState();
     toast("ok", r.added ? "Folder added" : "That folder is already in the list");
   } catch (e) {

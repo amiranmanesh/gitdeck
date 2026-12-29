@@ -386,6 +386,41 @@ func TestWorkspaceAddRemoveAndFS(t *testing.T) {
 	}
 }
 
+func TestBroadRootsNeedConfirmation(t *testing.T) {
+	e := newEnv(t, "127.0.0.1")
+	home, _ := filepath.EvalSymlinks(t.TempDir())
+	t.Setenv("HOME", home)
+	_ = os.MkdirAll(filepath.Join(home, "p1"), 0o755)
+	sh(t, filepath.Join(home, "p1"), "git", "init", "-q")
+	before := len(e.s.cfg.Snapshot())
+
+	for _, p := range []string{home, "~", "/"} {
+		r, b := e.do("POST", "/api/workspaces", map[string]string{"path": p}, nil)
+		if r.StatusCode != 409 || !strings.Contains(string(b), `"code":"broad_root"`) {
+			t.Fatalf("%q must need confirmation, got %d %s", p, r.StatusCode, b)
+		}
+	}
+	if got := len(e.s.cfg.Snapshot()); got != before {
+		t.Fatalf("a refused root must not be saved: %d -> %d", before, got)
+	}
+	// a symlink that points at home is the same folder
+	link := filepath.Join(t.TempDir(), "homelink")
+	if err := os.Symlink(home, link); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := e.do("POST", "/api/workspaces", map[string]string{"path": link}, nil); r.StatusCode != 409 {
+		t.Fatalf("symlink to home: %d", r.StatusCode)
+	}
+	// a normal sub folder is fine without any confirmation
+	if r, b := e.do("POST", "/api/workspaces", map[string]string{"path": filepath.Join(home, "p1")}, nil); r.StatusCode != 200 {
+		t.Fatalf("sub folder: %d %s", r.StatusCode, b)
+	}
+	// an explicit confirmation adds the home folder
+	if r, b := e.do("POST", "/api/workspaces", map[string]any{"path": home, "confirm": true}, nil); r.StatusCode != 200 || !strings.Contains(string(b), `"added":true`) {
+		t.Fatalf("confirmed home: %d %s", r.StatusCode, b)
+	}
+}
+
 func TestWebSocketPushesChanges(t *testing.T) {
 	e := newEnv(t, "127.0.0.1")
 	id := e.repoID("proj-a")

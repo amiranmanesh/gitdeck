@@ -12,8 +12,11 @@ GitDeck یک Git control center برای macOS است. یک یا چند پوشه
 - Graph تاریخچه با lane، merge، برچسب branch و tag و ردیف «Uncommitted changes».
 - Changes: stage برای هر فایل یا هر block، commit، amend، stash.
 - Branch: ساخت، checkout، merge، rebase، tag، fetch، pull و push.
+- تب Files: repository را مثل یک file manager روی HEAD، یک branch، tag یا هر commit مرور کنید و فایل را با شماره‌ی خط و syntax highlight ببینید.
+- Layout دلخواه: جداکننده‌ی بین Graph و Details را بکشید تا اندازه‌اش عوض شود، یا Details را ببندید تا Graph تمام عرض را بگیرد. GitDeck هر دو را یادش می‌ماند.
 - Syntax highlight در diff برای حدود ۳۰ زبان.
 - دستیار AI (اختیاری): نوشتن commit message و review تغییرات با Claude Code یا Codex که خودتان نصب دارید. API key لازم نیست و فایل‌های حساس هرگز فرستاده نمی‌شوند.
+- سبک: بدون Electron. daemon به‌تنهایی حدود ۱۱ تا ۲۰ مگابایت RAM می‌خواهد و اپ همراه با پردازه‌های WebKit حدود ۱۰۱ مگابایت.
 - UI از موبایل ۳۶۰ پیکسل تا دسکتاپ بزرگ responsive است.
 
 ## نصب

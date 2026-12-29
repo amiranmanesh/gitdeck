@@ -101,15 +101,16 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAddWorkspace(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Path string `json:"path"`
+		Path    string `json:"path"`
+		Confirm bool   `json:"confirm"`
 	}
 	if !readJSON(w, r, &body) {
 		return
 	}
 	p := strings.TrimSpace(body.Path)
-	if strings.HasPrefix(p, "~/") {
+	if p == "~" || strings.HasPrefix(p, "~/") {
 		if h, err := os.UserHomeDir(); err == nil {
-			p = filepath.Join(h, p[2:])
+			p = filepath.Join(h, strings.TrimPrefix(p, "~"))
 		}
 	}
 	if !filepath.IsAbs(p) {
@@ -125,6 +126,10 @@ func (s *Server) handleAddWorkspace(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "not_dir", "that path is not a folder")
 		return
 	}
+	if what := broadRoot(real); what != "" && !body.Confirm {
+		writeErr(w, http.StatusConflict, "broad_root", "that is "+what+", so GitDeck would scan everything inside it. Confirm to add it anyway, or pick a folder that holds your projects.")
+		return
+	}
 	ws, added, err := s.cfg.AddWorkspace(real)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "save_failed", "could not save the workspace list: "+err.Error())
@@ -134,6 +139,24 @@ func (s *Server) handleAddWorkspace(w http.ResponseWriter, r *http.Request) {
 		s.Rescan()
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"workspace": ws, "added": added})
+}
+
+// broadRoot names the folders that are almost never meant as a workspace root:
+// the filesystem root and the user's whole home folder. It returns "" for any
+// other folder. real must already be symlink-resolved.
+func broadRoot(real string) string {
+	if real == string(filepath.Separator) {
+		return "the root of the disk"
+	}
+	if h, err := os.UserHomeDir(); err == nil && h != "" {
+		if rh, err := filepath.EvalSymlinks(h); err == nil {
+			h = rh
+		}
+		if filepath.Clean(h) == real {
+			return "your whole home folder"
+		}
+	}
+	return ""
 }
 
 func (s *Server) handleRemoveWorkspace(w http.ResponseWriter, r *http.Request) {

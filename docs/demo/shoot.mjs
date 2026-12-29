@@ -59,6 +59,27 @@ try {
     await p.waitForSelector("aside.detail"); await sleep(600);
     await snap(p, "graph-1440.png");
 
+    // 1b. Details made wider by dragging the divider (the graph keeps what is left)
+    {
+      const sep = p.getByRole("separator", { name: "Resize details" });
+      const b = await sep.boundingBox();
+      const y = b.y + b.height / 2, x = b.x + b.width / 2;
+      await p.mouse.move(x, y); await p.mouse.down();
+      await p.mouse.move(x - 220, y, { steps: 10 }); await p.mouse.up();
+      await sleep(500);
+      await snap(p, "details-resized-1440.png");
+      await sep.dblclick(); // back to the default width, nothing is left changed for the next shot
+      await sleep(300);
+    }
+
+    // 1c. Files tab: browse the tree, open a Go file with syntax colors
+    await p.goto(`${BASE}/#/${api_}/files`); await ready(p);
+    await p.getByRole("treeitem", { name: /^\s*internal/ }).first().click();
+    await p.getByRole("treeitem", { name: /^\s*orders/ }).first().click();
+    await p.getByRole("treeitem", { name: /^\s*handler\.go/ }).first().click();
+    await p.waitForSelector(".fview .fcode .dl"); await sleep(600);
+    await snap(p, "files-1440.png");
+
     // 2. working tree with a diff
     await p.goto(`${BASE}/#/${api_}/changes`); await ready(p);
     await p.getByText("handler.go", { exact: true }).first().click();
@@ -100,6 +121,12 @@ try {
     await snap(p, "graph-390.png");
     await p.goto(`${BASE}/#/${api_}/changes`); await ready(p);
     await snap(p, "changes-390.png");
+    await p.goto(`${BASE}/#/${api_}/files`); await ready(p);
+    await p.getByRole("treeitem", { name: /^\s*internal/ }).first().click();
+    await p.getByRole("treeitem", { name: /^\s*orders/ }).first().click();
+    await p.getByRole("treeitem", { name: /^\s*handler\.go/ }).first().click();
+    await p.waitForSelector(".fview .fcode .dl"); await sleep(600);
+    await snap(p, "files-390.png");
     await c.close();
   }
   console.log("screenshots written to", OUT);

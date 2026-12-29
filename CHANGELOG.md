@@ -30,6 +30,10 @@ First public release.
 - An offline banner with automatic reconnect (1 s to 8 s backoff) and a **Retry now** button appears when the daemon or an API call is unreachable.
 - Accessible names for the checkboxes in dialogs and the commit form, a visible focus ring on the graph grid, one "Close details" button instead of two, and the commit hash plus copy button stay on one line at 360 px.
 
+- Adding a folder can no longer put your whole home folder or `/` in the workspace by mistake: the folder picker ignores late answers for a folder you already left and starts clean each time, "Use this folder" stays off until the typed path is opened, and the daemon asks for confirmation (HTTP 409 `broad_root`) before accepting `$HOME` or `/`.
+- On short landscape screens (for example 740x360) the Changes list keeps a usable height and the commit box scrolls into reach.
+- README: corrected the memory figures (daemon alone about 11-20 MB, the app with its WebKit helpers about 101 MB) and refreshed the screenshots with the Files tab and resizable Details.
+
 ### Known limits
 - The app is ad-hoc signed only and not notarized: see the README for the Gatekeeper step.
 - No interactive rebase, clone, remote add, graph search or branch filter yet.
