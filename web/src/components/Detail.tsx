@@ -6,6 +6,7 @@ import { commitFile, currentId, detailOpen, runOp, selectedCommit, selectedFile,
 import type { FileDiff, Hunk } from "../types";
 import { confirm } from "../ui";
 import { copyText, fullDate, plural, splitPath } from "../util";
+import { AiReview } from "./Ai";
 import { Icon } from "./Icon";
 
 const LINE_CAP = 3000;
@@ -231,6 +232,7 @@ export function CommitDetail({ hash }: { hash: string }) {
             Revert
           </button>
         </div>
+        <AiReview repoId={id} target={c.hash} />
       </div>
       <div class="cfiles">
         <div class="sechead">

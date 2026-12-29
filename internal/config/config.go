@@ -27,6 +27,7 @@ type Config struct {
 	Port       int         `json:"port"`
 	Token      string      `json:"token"` // login secret, always generated
 	Workspaces []Workspace `json:"workspaces"`
+	AI         AISettings  `json:"ai"`
 
 	mu   sync.Mutex
 	path string
@@ -43,6 +44,9 @@ func Home() (string, error) {
 	}
 	return filepath.Join(u, "Library", "Application Support", "gitdeck"), nil
 }
+
+// Dir is the folder that holds config.json.
+func (c *Config) Dir() string { return filepath.Dir(c.path) }
 
 // WorkspaceID derives a stable id from a path.
 func WorkspaceID(path string) string {
@@ -135,4 +139,37 @@ func (c *Config) RemoveWorkspace(id string) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// AISettings choose how the local Claude / Codex CLIs are used. Nothing here is
+// a secret: the CLIs keep their own logins.
+type AISettings struct {
+	Provider   string `json:"provider"`   // "" = first one that is installed and signed in, "claude" or "codex"
+	Model      string `json:"model"`      // "" = the CLI's own default
+	Lang       string `json:"lang"`       // "en" or "fa"
+	Style      string `json:"style"`      // commit message style: "auto", "conventional" or "plain"
+	ClaudePath string `json:"claudePath"` // optional absolute path overrides
+	CodexPath  string `json:"codexPath"`
+}
+
+// AISettings returns a copy of the AI settings with defaults filled in.
+func (c *Config) AISettings() AISettings {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	a := c.AI
+	if a.Lang == "" {
+		a.Lang = "en"
+	}
+	if a.Style == "" {
+		a.Style = "auto"
+	}
+	return a
+}
+
+// SetAI stores new AI settings (the caller validates them).
+func (c *Config) SetAI(a AISettings) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.AI = a
+	return c.saveLocked()
 }

@@ -11,4 +11,13 @@ rm -rf "$E"
 mkdir -p "$E"
 "$HERE/fixtures/make.sh" "$E/ws" >&2
 (cd "$ROOT" && go build -o "$E/gitdeckd" ./cmd/gitdeckd) >&2
+# the AI buttons talk to stand-in CLIs, never to the real Claude Code or Codex
+mkdir -p "$E/home" "$E/codex-home"
+cat > "$E/codex-home/models_cache.json" <<JSON
+{"models":[{"slug":"gpt-fake-1","display_name":"GPT Fake 1","visibility":"list","supported_reasoning_levels":[{"effort":"low"}]},{"slug":"gpt-hidden","display_name":"Hidden","visibility":"hide"}]}
+JSON
+export CODEX_HOME="$E/codex-home"
+cat > "$E/home/config.json" <<JSON
+{"ai":{"claudePath":"$HERE/fixtures/fake-claude.sh","codexPath":"$HERE/fixtures/fake-codex.sh"}}
+JSON
 exec "$E/gitdeckd" serve --home "$E/home" --port "$PORT"

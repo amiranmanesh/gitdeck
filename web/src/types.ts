@@ -188,3 +188,55 @@ export interface Op {
   op: string;
   [k: string]: unknown;
 }
+
+// ---- AI (local Claude Code / Codex CLIs) --------------------------------------
+
+export interface AiModel {
+  id: string;
+  name: string;
+}
+
+export interface AiProvider {
+  id: "claude" | "codex";
+  name: string;
+  installed: boolean;
+  loggedIn: boolean;
+  version?: string;
+  hint?: string;
+  models: AiModel[];
+}
+
+export interface AiSettings {
+  provider: "" | "claude" | "codex";
+  model: string;
+  lang: "en" | "fa";
+  style: "auto" | "conventional" | "plain";
+}
+
+export interface AiInfo {
+  providers: AiProvider[];
+  settings: AiSettings;
+}
+
+export interface AiRequest {
+  task: "commit-message" | "review";
+  mode?: "brief" | "full";
+  target?: string; // "work" or a commit hash
+  refresh?: boolean;
+}
+
+export interface AiResult {
+  text: string;
+  risk?: "low" | "medium" | "high";
+  provider: string;
+  providerId: string;
+  model: string;
+  ms: number;
+  filesShown: number;
+  filesTotal: number;
+  skipped?: string[];
+  truncated?: boolean;
+  cached?: boolean;
+  hash?: string;
+  source?: string;
+}

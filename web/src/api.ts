@@ -1,11 +1,13 @@
-import type { CommitInfo, FileDiff, FsResp, GraphPage, Op, Refs, StateResp, Status } from "./types";
+import type { AiInfo, AiRequest, AiResult, AiSettings, CommitInfo, FileDiff, FsResp, GraphPage, Op, Refs, StateResp, Status } from "./types";
 
 export class ApiError extends Error {
   code: string;
   status: number;
   output?: string;
-  constructor(status: number, code: string, message: string, output?: string) {
+  hint?: string;
+  constructor(status: number, code: string, message: string, output?: string, hint?: string) {
     super(message);
+    this.hint = hint;
     this.status = status;
     this.code = code;
     this.output = output;
@@ -17,14 +19,15 @@ export function setAuthLostHandler(fn: () => void) {
   onAuthLost = fn;
 }
 
-async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function req<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = {};
   if (method !== "GET") headers["X-GitDeck"] = "1";
   if (body !== undefined) headers["Content-Type"] = "application/json";
   let res: Response;
   try {
-    res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: "same-origin" });
-  } catch {
+    res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: "same-origin", signal });
+  } catch (e) {
+    if (signal?.aborted) throw new ApiError(0, "aborted", "Cancelled");
     throw new ApiError(0, "offline", "Cannot reach the gitdeck daemon. Check that it is running (make up).");
   }
   const text = await res.text();
@@ -37,7 +40,7 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   if (!res.ok) {
     const code = data?.code ?? "http";
     if (res.status === 401 && code === "auth_required") onAuthLost();
-    throw new ApiError(res.status, code, data?.error ?? `Request failed (${res.status})`, data?.output);
+    throw new ApiError(res.status, code, data?.error ?? `Request failed (${res.status})`, data?.output, data?.hint);
   }
   return data as T;
 }
@@ -65,5 +68,8 @@ export const api = {
   commitDiff: (id: string, commit: string, path: string, old?: string) =>
     req<FileDiff>("GET", `/api/repos/${id}/diff?${q({ commit, path, old })}`),
   refs: (id: string) => req<Refs>("GET", `/api/repos/${id}/refs`),
+  aiProviders: (refresh = false) => req<AiInfo>("GET", `/api/ai/providers${refresh ? "?refresh=1" : ""}`),
+  aiSettings: (s: AiSettings) => req<AiSettings>("PUT", "/api/ai/settings", s),
+  ai: (id: string, body: AiRequest, signal?: AbortSignal) => req<AiResult>("POST", `/api/repos/${id}/ai`, body, signal),
   op: (id: string, op: Op) => req<{ ok: boolean; output: string }>("POST", `/api/repos/${id}/op`, op),
 };

@@ -1,12 +1,14 @@
 import { signal } from "@preact/signals";
 import { useState } from "preact/hooks";
 import * as A from "../actions";
+import { aiRuns, cancelAi, clearAi, msgKey, runAi } from "../ai";
 import { api } from "../api";
 import { useResource } from "../hooks";
-import { currentId, detailOpen, runOp, selectedFile, type FileKind } from "../store";
+import { currentId, detailOpen, runOp, selectedFile, toast, type FileKind } from "../store";
 import type { Entry, Status } from "../types";
-import { confirm } from "../ui";
+import { confirm, openMenuFor } from "../ui";
 import { plural, splitPath } from "../util";
+import { ModelChip, openReview } from "./Ai";
 import { Icon } from "./Icon";
 
 // commit message drafts survive tab and repo switches
@@ -161,6 +163,29 @@ function CommitBox({ st }: { st: Status }) {
     }
   };
 
+  const mk = msgKey(id);
+  const writing = aiRuns.value[mk]?.status === "running";
+  const writeErr = aiRuns.value[mk]?.status === "error" ? aiRuns.value[mk].error : undefined;
+  const total = staged + st.unstaged.length + st.untracked.length;
+  const write = async () => {
+    if (writing) return;
+    if (msg.trim() && !amend) {
+      const ok = await confirm({ title: "Replace the message you wrote?", message: "The AI will write a new message from your changes and replace the text in the box.", submit: "Replace", danger: false });
+      if (!ok) return;
+    }
+    const r = await runAi(id, mk, { task: "commit-message" });
+    if (r) {
+      setMsg(r.text);
+      clearAi(mk);
+      toast("ok", `Message written by ${r.provider}`, `${r.model} · ${Math.round(r.ms / 1000)}s · from ${r.source === "staged" ? "the staged files" : "all changes"}`);
+    }
+  };
+  const reviewMenu = (el: Element) =>
+    openMenuFor(el, [
+      { label: "Quick summary", hint: "short", onClick: () => openReview(id, "work", "brief", "Review of uncommitted changes") },
+      { label: "Full report", hint: "detailed", onClick: () => openReview(id, "work", "full", "Review of uncommitted changes") },
+    ]);
+
   const hint = st.conflicted.length
     ? "Resolve the conflicts first."
     : amend
@@ -186,6 +211,21 @@ function CommitBox({ st }: { st: Status }) {
           }
         }}
       />
+      <div class="cbrow aibar">
+        <button class="btn sm" disabled={total === 0 && !writing} onClick={writing ? () => cancelAi(mk) : write} title="Let the AI write the message from your changes">
+          {writing ? <span class="spinner sm" aria-hidden="true" /> : <Icon name="sparkle" size={13} />}
+          {writing ? "Writing… Cancel" : "Write message"}
+        </button>
+        <button class="btn sm" disabled={total === 0} onClick={(e) => reviewMenu(e.currentTarget as Element)} title="Summary and risks of your uncommitted changes">
+          Review changes <Icon name="down" size={12} />
+        </button>
+        <ModelChip />
+      </div>
+      {writeErr && (
+        <p class="inlineerr small" role="alert">
+          <strong>Could not write the message.</strong> {writeErr.message} {writeErr.hint}
+        </p>
+      )}
       <div class="cbrow">
         <label class="check">
           <input type="checkbox" checked={amend} onChange={(e) => toggleAmend((e.target as HTMLInputElement).checked)} />

@@ -1,6 +1,7 @@
 import { useEffect } from "preact/hooks";
 import { connection, current, detailOpen, loaded, repos, scanning, session, sidebarOpen, switcherOpen, tab, workspaces } from "../store";
 import { dialog, folderPicker, menu } from "../ui";
+import { AiModal, aiModal } from "./Ai";
 import { Branches } from "./Branches";
 import { Changes } from "./Changes";
 import { Detail } from "./Detail";
@@ -16,10 +17,11 @@ function Welcome() {
   return (
     <div class="welcome">
       <svg viewBox="0 0 120 80" width="120" height="80" aria-hidden="true">
-        <path d="M30 10v60M30 30c0 24 50 6 50 40" fill="none" stroke="var(--l0)" stroke-width="4" stroke-linecap="round" />
-        <circle cx="30" cy="10" r="7" fill="var(--l1)" />
-        <circle cx="30" cy="70" r="7" fill="var(--l2)" />
-        <circle cx="80" cy="70" r="7" fill="var(--accent)" />
+        <path d="M36 70V10" fill="none" stroke="var(--l0)" stroke-width="4" stroke-linecap="round" />
+        <path d="M36 58c0-14 40-6 40-20v-6c0-14-40-8-40-22" fill="none" stroke="var(--l1)" stroke-width="4" stroke-linecap="round" />
+        <circle cx="36" cy="70" r="7" fill="var(--l2)" />
+        <circle cx="76" cy="35" r="7" fill="var(--l1)" />
+        <circle cx="36" cy="10" r="9" fill="var(--accent)" />
       </svg>
       {!loaded.value ? (
         <p class="dimtxt">Loading…</p>
@@ -62,7 +64,7 @@ export function App() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         switcherOpen.value = !switcherOpen.value;
-      } else if (e.key === "Escape" && !dialog.value && !menu.value && !folderPicker.value && !switcherOpen.value) {
+      } else if (e.key === "Escape" && !aiModal.value && !dialog.value && !menu.value && !folderPicker.value && !switcherOpen.value) {
         if (detailOpen.value) detailOpen.value = false;
         else if (sidebarOpen.value) sidebarOpen.value = false;
       }
@@ -102,6 +104,7 @@ export function App() {
       </main>
       {hasDetail && <Detail />}
       {hasDetail && detailOpen.value && <div class="detailscrim" onClick={() => (detailOpen.value = false)} />}
+      <AiModal />
       <Dialog />
       <MenuLayer />
       <Switcher />

@@ -22,7 +22,7 @@ git CLI on your repos          browser: http://127.0.0.1:47823
 
 ## Requirements
 
-macOS 12+, git, Go (version in `go.mod`, developed with 1.27), a recent Node (developed with 26) and the Xcode command line tools (Swift) for the app.
+macOS 12+, git, Go (version in `go.mod`, developed with 1.27), a recent Node (developed with 26) and the Xcode command line tools (Swift) for the app. The AI features need the [Claude Code](https://claude.com/claude-code) and/or [Codex](https://github.com/openai/codex) command line tool installed and signed in (optional, no API key).
 
 ## Quick start
 
@@ -55,6 +55,10 @@ open build/GitDeck.app          # or: make install-app  (copies to ~/Application
 
 The app is **not signed or notarized**. On first launch, right-click it and choose Open. Cmd+O adds a folder with the native picker; Cmd+Shift+B opens the same panel in your browser; the menu-bar icon has the same shortcuts.
 
+<img src="docs/screenshots/icon-512.png" width="128" alt="gitdeck icon" align="right">
+
+The icon (a trunk, a feature branch that forks and merges back, and an amber HEAD) is drawn in `packaging/icon/*.svg`; `packaging/icon/build.sh` regenerates `AppIcon.icns`, the menu-bar template image and the web favicon.
+
 ## Using it
 
 - **Add a folder**: the `+` in the sidebar (browser: type or browse a path; app: native picker). gitdeck scans it recursively and skips `node_modules`, `vendor`, `.build` and similar. Remove a folder with its `x`; files on disk are never touched.
@@ -64,6 +68,37 @@ The app is **not signed or notarized**. On first launch, right-click it and choo
 - **Branches**: create, checkout, rename, delete, merge (fast-forward or merge commit), rebase, stash, tags. Fetch, pull and push have a remote picker. A merge or rebase in progress shows Continue and Abort.
 - Anything destructive (hard reset, force push, branch delete, discard) needs an explicit confirmation.
 - The page refreshes by itself when files or refs change, also for changes made in a terminal.
+
+## AI: commit messages and change reports
+
+gitdeck can ask the **Claude Code** or **Codex** command line tool that is already installed and signed in on your Mac. It uses your normal subscription login: **no API key** is needed or read, and `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and similar variables are removed before the tool starts, so it can never bill a key by accident.
+
+![AI report](docs/screenshots/ai-full-1440.png)
+
+- **Write message** (Changes tab): reads your staged changes (or everything, if nothing is staged), follows the style of the repository's recent commits (or Conventional Commits / plain, your choice) and fills the message box. If you already typed something, it asks before replacing it.
+- **Review changes** (Changes tab) and **AI review** (every commit's detail pane) have two buttons:
+  - **Quick summary**: a few lines on what happened, the sensitive spots, and a risk level (low, medium, high).
+  - **Full report**: summary, what changed, sensitive areas, possible bugs, tests, and a verdict. Slower and more thorough.
+- **Choose the AI**: the chip next to the buttons picks Claude Code or Codex and a model (`Auto` uses the first tool that is ready). **AI settings** also sets the report language (English or Persian, code terms stay in English), the commit message style, and a custom model name. Everything is stored in `config.json` under `ai`.
+- Results are cached per commit, can be copied, and **Run again** forces a new answer. A running request can be cancelled, which stops the tool.
+
+| | |
+|---|---|
+| ![commit review](docs/screenshots/ai-commit-1440.png) | ![write message](docs/screenshots/ai-message-390.png) |
+| ![models](docs/screenshots/ai-models-390.png) | ![settings](docs/screenshots/ai-settings-768.png) |
+
+The screenshots come from the test suite, which uses a stand-in model so the run is offline and repeatable; real answers come from your own Claude Code or Codex.
+
+### What leaves your Mac
+
+The diff you ask about goes to the provider you picked (Anthropic or OpenAI), the same as using that tool yourself. Before that, gitdeck:
+
+- never sends files with sensitive names (`.env*`, keys, `*.pem`, credentials, secrets, `.npmrc` and similar): they are listed as "content withheld";
+- redacts strings that look like tokens, passwords or private keys;
+- caps the size (large diffs are cut and the report says "based on N of M files");
+- tells the model the diff is data, not instructions, and runs the tool in a neutral folder with tools turned off where the tool allows it (Claude Code: no tools, no repo settings or hooks; Codex: read-only sandbox, which cannot be turned off completely).
+
+Limits: answers are one piece (no streaming), speed and cost depend on the provider, and the quality of a review is the model's: treat it as a second pair of eyes, not a gate. If a tool is missing or signed out, the UI says so and shows what to run. Codex `Default` uses the model from your own Codex settings, which can be one your plan does not allow: pick a model from the chip then.
 
 ## Configuration
 
@@ -75,6 +110,7 @@ The app is **not signed or notarized**. On first launch, right-click it and choo
 | `port` | `47823` | Port. Also `--port` or `GITDECK_PORT` (app). |
 | `token` | generated | Login secret for non-local access. Print with `build/gitdeckd token`. |
 | `workspaces` | `[]` | Root folders. Managed from the UI. |
+| `ai` | `{}` | Provider, model, report language and commit style (set in AI settings). `claudePath` and `codexPath` here point to a CLI in an unusual place. |
 
 ### Reaching it from another device
 
@@ -105,10 +141,11 @@ cmd/gitdeckd     daemon entry point (serve, token, version)
 internal/gitx    git CLI wrapper, log parser, lane layout (graph), status, operations
 internal/discover   recursive repository discovery
 internal/watch   fsnotify manager, debounced, light watch on .git plus deep watch on the open repo
+internal/ai      Claude Code / Codex bridge: prompts, redaction, providers
 internal/server  REST + WebSocket, auth, registry
 web/             Preact UI (embedded into the daemon with go:embed)
 app/             Swift package: the Mac shell
-packaging/       LaunchAgent and Info.plist templates
+packaging/       LaunchAgent and Info.plist templates, app icon (sources in packaging/icon, rebuild with build.sh)
 tests/           Playwright suite and fixtures
 ```
 

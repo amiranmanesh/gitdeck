@@ -38,6 +38,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/repos/{id}/diff", s.repo(s.handleDiff))
 	mux.HandleFunc("GET /api/repos/{id}/refs", s.repo(s.handleRefs))
 	mux.HandleFunc("POST /api/repos/{id}/op", s.repo(s.handleOp))
+
+	mux.HandleFunc("GET /api/ai/providers", s.handleAIProviders)
+	mux.HandleFunc("PUT /api/ai/settings", s.handleAISettings)
+	mux.HandleFunc("POST /api/repos/{id}/ai", s.repo(s.handleAI))
 }
 
 func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {

@@ -4,6 +4,7 @@ package server
 
 import (
 	"context"
+	"gitdeck/internal/ai"
 	"io/fs"
 	"log"
 	"mime"
@@ -36,6 +37,7 @@ type Server struct {
 	authRequired bool
 	throttle     *throttle
 
+	ai      *ai.Service
 	reg     *Registry
 	hub     *Hub
 	watcher *watch.Manager
@@ -62,6 +64,7 @@ func New(o Options) *Server {
 	// Auth is mandatory as soon as the server is reachable from other machines.
 	s.authRequired = !s.loopback
 	s.hub = newHub(s.setFull)
+	s.ai = newAI(o.Cfg)
 	return s
 }
 

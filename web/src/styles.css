@@ -1845,3 +1845,264 @@ kbd {
 .logincard p {
   margin: 0;
 }
+
+/* ---- AI: write message, review, reports -------------------------------------------------------- */
+
+.small {
+  font-size: 12px;
+  margin: 0;
+}
+.spinner.sm {
+  width: 12px;
+  height: 12px;
+  border-width: 2px;
+  flex: none;
+}
+.aibar {
+  justify-content: flex-start;
+}
+.aibar .aichip {
+  margin-left: auto;
+}
+.aichip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 12px;
+}
+.aichip:hover {
+  border-color: var(--accent);
+}
+.aichip .ic:first-child {
+  color: var(--accent);
+  flex: none;
+}
+.aichip-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (pointer: coarse), (max-width: 639px) {
+  .aichip {
+    min-height: 36px;
+  }
+}
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.seg .btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+.aireview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line2);
+}
+.aihead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.aititle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 650;
+  font-size: 13px;
+}
+.aititle .ic {
+  color: var(--accent);
+}
+.aipanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.aiprog {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.aimeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.aiby {
+  font-size: 12px;
+  color: var(--muted);
+}
+.airisk {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  border: 1px solid currentColor;
+}
+.airisk.low {
+  color: var(--ok);
+}
+.airisk.medium {
+  color: var(--l5);
+}
+.airisk.high {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.aiact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ainote {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.aimodal {
+  width: min(760px, 100%);
+  height: min(86dvh, 820px);
+  overflow: hidden;
+  gap: 12px;
+}
+.aimhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.aimhead h2 {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.aimbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.aimbody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 2px;
+}
+.md {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.md > * {
+  margin: 0;
+}
+.md-h {
+  font-size: 13px;
+  font-weight: 700;
+  margin-top: 6px;
+  color: var(--text);
+}
+.md-h1,
+.md-h2 {
+  font-size: 14px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--line);
+}
+.md-list {
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.md-list li[dir="rtl"] {
+  margin-right: 0;
+}
+.md-p[dir="rtl"],
+.md-h[dir="rtl"],
+.md-quote[dir="rtl"] {
+  text-align: right;
+}
+.md code {
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.md-code {
+  margin: 0;
+  padding: 10px;
+  border-radius: 7px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre;
+}
+.md-code,
+.md-code * {
+  border: 0;
+}
+.md-quote {
+  border-left: 3px solid var(--accent);
+  padding: 2px 10px;
+  color: var(--muted);
+}
+.md-tablewrap {
+  overflow-x: auto;
+}
+.md-table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.md-table th,
+.md-table td {
+  border: 1px solid var(--line);
+  padding: 4px 8px;
+  text-align: start;
+  vertical-align: top;
+}
+.md-table th {
+  background: var(--bg);
+}
+@media (max-width: 639px) {
+  .aimodal {
+    height: calc(100dvh - 24px);
+  }
+  .scrim:has(.aimodal) {
+    padding: 12px;
+  }
+}
