@@ -1,0 +1,305 @@
+import { useState } from "preact/hooks";
+import * as A from "../actions";
+import { api } from "../api";
+import { useResource } from "../hooks";
+import { commitFile, currentId, detailOpen, runOp, selectedCommit, selectedFile, tab, type FileKind } from "../store";
+import type { FileDiff, Hunk } from "../types";
+import { confirm } from "../ui";
+import { copyText, fullDate, plural, splitPath } from "../util";
+import { Icon } from "./Icon";
+
+const LINE_CAP = 3000;
+
+export type DiffSource = { t: "work"; kind: FileKind; path: string } | { t: "commit"; hash: string; path: string; old?: string };
+
+function PathLabel({ path }: { path: string }) {
+  const { dir, name } = splitPath(path);
+  return (
+    <span class="plabel" title={path}>
+      {dir && <span class="dim">{dir}</span>}
+      <strong>{name}</strong>
+    </span>
+  );
+}
+
+function HunkView({ h, idx, src, path, limit }: { h: Hunk; idx: number; src: DiffSource; path: string; limit: number }) {
+  let o = h.oldStart;
+  let n = h.newStart;
+  const canAct = src.t === "work" && (src.kind === "staged" || src.kind === "unstaged");
+  const kind = src.t === "work" ? src.kind : "";
+  const act = async (op: "stage-hunk" | "unstage-hunk" | "discard-hunk") => {
+    if (op === "discard-hunk") {
+      const ok = await confirm({ title: "Discard this change?", message: "The lines in this block go back to what is staged. This cannot be undone.", submit: "Discard block" });
+      if (!ok) return;
+      await runOp({ op, path, hunk: idx, hunkHeader: h.header, confirm: true }, "Block discarded");
+    } else await runOp({ op, path, hunk: idx, hunkHeader: h.header }, op === "stage-hunk" ? "Block staged" : "Block unstaged");
+  };
+  const shown = h.lines.slice(0, limit);
+  return (
+    <div class="hunk">
+      <div class="hhead">
+        <code>{h.header}</code>
+        {canAct && (
+          <span class="hact">
+            {kind === "unstaged" && (
+              <>
+                <button class="btn sm" onClick={() => act("stage-hunk")}>
+                  Stage block
+                </button>
+                <button class="btn sm danger" onClick={() => act("discard-hunk")}>
+                  Discard block
+                </button>
+              </>
+            )}
+            {kind === "staged" && (
+              <button class="btn sm" onClick={() => act("unstage-hunk")}>
+                Unstage block
+              </button>
+            )}
+          </span>
+        )}
+      </div>
+      <div class="hbody">
+        {shown.map((ln, i) => {
+          const m = ln[0];
+          let a = "",
+            b = "",
+            cls = "ctx";
+          if (m === "+") {
+            b = String(n++);
+            cls = "add";
+          } else if (m === "-") {
+            a = String(o++);
+            cls = "del";
+          } else if (m === "\\") {
+            cls = "meta";
+          } else {
+            a = String(o++);
+            b = String(n++);
+          }
+          return (
+            <div key={i} class={"dl " + cls}>
+              <span class="ln">{a}</span>
+              <span class="ln">{b}</span>
+              <span class="lt">{m === "\\" ? ln : ln.slice(1) || " "}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function DiffView({ src, onBack }: { src: DiffSource; onBack?: () => void }) {
+  const id = currentId.value;
+  const [limit, setLimit] = useState(LINE_CAP);
+  const key = src.t === "work" ? [src.kind, src.path] : [src.hash, src.path, src.old];
+  const res = useResource<FileDiff>(() => (src.t === "work" ? api.workDiff(id, src.kind, src.path) : api.commitDiff(id, src.hash, src.path, src.old)), [id, src.t, ...key], src.t === "work");
+  const d = res.data;
+  const path = src.path;
+  let budget = limit;
+  const total = d ? d.hunks.reduce((a, h) => a + h.lines.length, 0) : 0;
+
+  return (
+    <div class="diff">
+      <div class="dhead">
+        {onBack && (
+          <button class="iconbtn" aria-label="Back" onClick={onBack}>
+            <Icon name="back" />
+          </button>
+        )}
+        <PathLabel path={path} />
+        {src.t === "work" && src.kind === "conflict" && (
+          <span class="dact">
+            <button class="btn sm" onClick={() => runOp({ op: "resolve-ours", path }, "Kept your version and staged it")}>
+              Keep ours
+            </button>
+            <button class="btn sm" onClick={() => runOp({ op: "resolve-theirs", path }, "Took their version and staged it")}>
+              Take theirs
+            </button>
+          </span>
+        )}
+      </div>
+      <div class="dbody">
+        {res.loading && !d && <div class="pad dimtxt">Loading diff…</div>}
+        {res.error && !d && (
+          <div class="pad inlineerr">
+            <strong>Could not load this diff.</strong> {res.error}
+          </div>
+        )}
+        {d?.binary && <div class="pad dimtxt">Binary file, no text diff to show.</div>}
+        {d && !d.binary && d.raw !== undefined && d.raw !== "" && src.t === "work" && src.kind === "conflict" && (
+          <pre class="rawconf">
+            {d.raw.split("\n").map((l, i) => (
+              <div key={i} class={/^(<{7}|={7}|>{7})/.test(l) ? "cm" : ""}>
+                {l || " "}
+              </div>
+            ))}
+          </pre>
+        )}
+        {d && !d.binary && !d.raw && d.hunks.length === 0 && <div class="pad dimtxt">{src.t === "work" && src.kind === "untracked" ? "This file is empty." : "No changes in this file (mode or whitespace only)."}</div>}
+        {d &&
+          !d.binary &&
+          !d.raw &&
+          d.hunks.map((h, i) => {
+            if (budget <= 0) return null;
+            const lim = budget;
+            budget -= h.lines.length;
+            return <HunkView key={h.header + i} h={h} idx={i} src={src} path={path} limit={lim} />;
+          })}
+        {total > limit && (
+          <div class="pad">
+            <button class="btn" onClick={() => setLimit(limit + LINE_CAP)}>
+              Show {Math.min(LINE_CAP, total - limit)} more lines ({total - limit} hidden)
+            </button>
+          </div>
+        )}
+        {d?.truncated && <div class="pad dimtxt">This diff is very large and was cut off. Use a terminal for the rest.</div>}
+      </div>
+    </div>
+  );
+}
+
+const STATUS: Record<string, string> = { A: "added", M: "modified", D: "deleted", R: "renamed", C: "copied", T: "type changed" };
+
+export function CommitDetail({ hash }: { hash: string }) {
+  const id = currentId.value;
+  const res = useResource(() => api.commit(id, hash), [id, hash], false);
+  const c = res.data;
+  if (res.error && !c)
+    return (
+      <div class="pad inlineerr">
+        <strong>Could not read this commit.</strong> {res.error}
+      </div>
+    );
+  if (!c) return <div class="pad dimtxt">Loading commit…</div>;
+  const [subject, ...rest] = c.message.split("\n");
+  const body = rest.join("\n").trim();
+  const adds = c.files.reduce((a, f) => a + f.add, 0);
+  const dels = c.files.reduce((a, f) => a + f.del, 0);
+  return (
+    <div class="cdetail">
+      <div class="cmeta">
+        <h2>{subject}</h2>
+        {body && <pre class="cbody">{body}</pre>}
+        <dl>
+          <dt>Author</dt>
+          <dd>
+            {c.author} <span class="dim">{c.email}</span>
+          </dd>
+          <dt>Date</dt>
+          <dd>{fullDate(c.time)}</dd>
+          {(c.committer !== c.author || c.commitTime !== c.time) && (
+            <>
+              <dt>Committed</dt>
+              <dd>
+                {c.committer}, {fullDate(c.commitTime)}
+              </dd>
+            </>
+          )}
+          <dt>Commit</dt>
+          <dd>
+            <code class="hashfull">{c.hash}</code>
+            <button class="iconbtn sm" aria-label="Copy hash" title="Copy hash" onClick={() => copyText(c.hash)}>
+              <Icon name="copy" size={13} />
+            </button>
+          </dd>
+          {c.parents.length > 0 && (
+            <>
+              <dt>{c.parents.length > 1 ? "Parents" : "Parent"}</dt>
+              <dd>
+                {c.parents.map((p) => (
+                  <button key={p} class="linkbtn mono" onClick={() => (selectedCommit.value = p)}>
+                    {p.slice(0, 7)}
+                  </button>
+                ))}
+              </dd>
+            </>
+          )}
+        </dl>
+        <div class="cactions">
+          <button class="btn sm" onClick={() => A.checkout(c.hash, { detach: true })}>
+            Checkout
+          </button>
+          <button class="btn sm" onClick={() => A.createBranch(c.hash)}>
+            New branch
+          </button>
+          <button class="btn sm" onClick={() => A.cherryPick(c.hash, c.parents.length)}>
+            Cherry-pick
+          </button>
+          <button class="btn sm" onClick={() => A.revert(c.hash, c.parents.length)}>
+            Revert
+          </button>
+        </div>
+      </div>
+      <div class="cfiles">
+        <div class="sechead">
+          <span>{plural(c.files.length, "file")} changed</span>
+          <span class="stat">
+            <span class="plus">+{adds}</span> <span class="minus">−{dels}</span>
+          </span>
+        </div>
+        {c.files.length === 0 && <div class="pad dimtxt">No file changes (empty or merge commit).</div>}
+        {c.files.map((f) => (
+          <button key={f.path} class="frow" onClick={() => (commitFile.value = { path: f.path, old: f.oldPath })}>
+            <span class={"fst s" + f.status[0]} title={STATUS[f.status[0]] ?? f.status}>
+              {f.status[0]}
+            </span>
+            <PathLabel path={f.path} />
+            <span class="stat">
+              {f.binary ? (
+                <span class="dim">binary</span>
+              ) : (
+                <>
+                  <span class="plus">+{f.add}</span> <span class="minus">−{f.del}</span>
+                </>
+              )}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Right-hand pane (third column on wide screens, overlay below 1280px). */
+export function Detail() {
+  const t = tab.value;
+  const close = () => (detailOpen.value = false);
+  let body: preact.JSX.Element;
+  let title = "Details";
+  if (t === "graph" && selectedCommit.value) {
+    const cf = commitFile.value;
+    if (cf) {
+      title = "File changes";
+      body = <DiffView key={selectedCommit.value + cf.path} src={{ t: "commit", hash: selectedCommit.value, path: cf.path, old: cf.old }} onBack={() => (commitFile.value = null)} />;
+    } else {
+      title = "Commit " + selectedCommit.value.slice(0, 7);
+      body = <CommitDetail key={selectedCommit.value} hash={selectedCommit.value} />;
+    }
+  } else if (t === "changes" && selectedFile.value) {
+    const f = selectedFile.value;
+    title = "Changes";
+    body = <DiffView key={f.kind + f.path} src={{ t: "work", kind: f.kind, path: f.path }} />;
+  } else {
+    body = (
+      <div class="empty center">
+        <p>{t === "graph" ? "Select a commit to see its files and changes." : t === "changes" ? "Select a file to see what changed." : ""}</p>
+      </div>
+    );
+  }
+  return (
+    <aside class={"detail" + (detailOpen.value ? " open" : "")} aria-label="Details">
+      <div class="dtop">
+        <button class="iconbtn only-narrow" aria-label="Close details" onClick={close}>
+          <Icon name="back" />
+        </button>
+        <span class="dtitle">{title}</span>
+        <button class="iconbtn only-narrow" aria-label="Close details" onClick={close}>
+          <Icon name="x" />
+        </button>
+      </div>
+      <div class="dscroll">{body}</div>
+    </aside>
+  );
+}

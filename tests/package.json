@@ -1,0 +1,12 @@
+{
+  "name": "gitdeck-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:quick": "playwright test --project=phone-360 --project=tablet-768 --project=desktop-1280"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
+}

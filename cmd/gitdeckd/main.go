@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -53,7 +54,7 @@ func usage() {
 	fmt.Print(`gitdeckd - gitdeck daemon
 
 Usage:
-  gitdeckd [serve] [--home DIR] [--bind ADDR] [--port N]
+  gitdeckd [serve] [--home DIR] [--bind ADDR] [--port N] [--ui DIR]
   gitdeckd token  [--home DIR]     print the access token (needed when bound beyond localhost)
   gitdeckd version
 
@@ -65,6 +66,7 @@ func loadConfig(fs *flag.FlagSet, args []string) (*config.Config, string, error)
 	home := fs.String("home", "", "data directory (default $GITDECK_HOME or ~/Library/Application Support/gitdeck)")
 	bind := fs.String("bind", "", "address to listen on (overrides config; non-loopback requires the token)")
 	port := fs.Int("port", 0, "port to listen on (overrides config)")
+	ui := fs.String("ui", "", "serve the web UI from this directory instead of the embedded copy (development)")
 	if err := fs.Parse(args); err != nil {
 		return nil, "", err
 	}
@@ -85,8 +87,12 @@ func loadConfig(fs *flag.FlagSet, args []string) (*config.Config, string, error)
 	if *port != 0 {
 		cfg.Port = *port
 	}
+	uiDir = *ui
 	return cfg, h, nil
 }
+
+// uiDir is set by --ui; empty means use the embedded UI.
+var uiDir string
 
 func token(args []string) int {
 	fs := flag.NewFlagSet("token", flag.ContinueOnError)
@@ -119,7 +125,7 @@ func serve(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	srv := server.New(server.Options{Cfg: cfg, UI: web.FS(), Version: version})
+	srv := server.New(server.Options{Cfg: cfg, UI: uiFS(), Version: version})
 	if err := srv.Start(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		return 1
@@ -149,6 +155,13 @@ func serve(args []string) int {
 	srv.Close()
 	log.Printf("stopped")
 	return 0
+}
+
+func uiFS() fs.FS {
+	if uiDir != "" {
+		return os.DirFS(uiDir)
+	}
+	return web.FS()
 }
 
 func isLoopback(b string) bool {

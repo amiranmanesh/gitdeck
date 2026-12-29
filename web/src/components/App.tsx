@@ -1,0 +1,112 @@
+import { useEffect } from "preact/hooks";
+import { connection, current, detailOpen, loaded, repos, scanning, session, sidebarOpen, switcherOpen, tab, workspaces } from "../store";
+import { dialog, folderPicker, menu } from "../ui";
+import { Branches } from "./Branches";
+import { Changes } from "./Changes";
+import { Detail } from "./Detail";
+import { GraphView } from "./GraphView";
+import { Icon } from "./Icon";
+import { Login } from "./Login";
+import { ConnectionBanner, Dialog, FolderPicker, MenuLayer, Switcher, Toasts } from "./Overlays";
+import { addFolder, Sidebar } from "./Sidebar";
+import { Toolbar } from "./Toolbar";
+
+function Welcome() {
+  const none = workspaces.value.length === 0;
+  return (
+    <div class="welcome">
+      <svg viewBox="0 0 120 80" width="120" height="80" aria-hidden="true">
+        <path d="M30 10v60M30 30c0 24 50 6 50 40" fill="none" stroke="var(--l0)" stroke-width="4" stroke-linecap="round" />
+        <circle cx="30" cy="10" r="7" fill="var(--l1)" />
+        <circle cx="30" cy="70" r="7" fill="var(--l2)" />
+        <circle cx="80" cy="70" r="7" fill="var(--accent)" />
+      </svg>
+      {!loaded.value ? (
+        <p class="dimtxt">Loading…</p>
+      ) : none ? (
+        <>
+          <h1>Pick a folder with your projects</h1>
+          <p class="dimtxt">gitdeck finds every Git repository inside it, nested ones too, and keeps their graph, changes and branches one click apart.</p>
+          <button class="btn primary" onClick={addFolder}>
+            <Icon name="folder" /> Add a folder
+          </button>
+        </>
+      ) : scanning.value ? (
+        <p class="dimtxt">Looking for repositories…</p>
+      ) : repos.value.length === 0 ? (
+        <>
+          <h1>No repositories in these folders</h1>
+          <p class="dimtxt">Add another folder, or run git init inside a project and rescan.</p>
+          <button class="btn primary" onClick={addFolder}>
+            <Icon name="folder" /> Add a folder
+          </button>
+        </>
+      ) : (
+        <>
+          <h1>Choose a repository</h1>
+          <p class="dimtxt">Pick one from the list, or press ⌘K to search.</p>
+          <button class="btn" onClick={() => (switcherOpen.value = true)}>
+            Switch repository
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function App() {
+  const sess = session.value;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        switcherOpen.value = !switcherOpen.value;
+      } else if (e.key === "Escape" && !dialog.value && !menu.value && !folderPicker.value && !switcherOpen.value) {
+        if (detailOpen.value) detailOpen.value = false;
+        else if (sidebarOpen.value) sidebarOpen.value = false;
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const r = current.value;
+  useEffect(() => {
+    document.title = r ? `${r.name} · gitdeck` : "gitdeck";
+  }, [r?.name]);
+
+  if (!sess) return <div class="boot">Starting gitdeck…</div>;
+  if (sess.authRequired && !sess.authed) return <Login />;
+
+  const t = tab.value;
+  const hasDetail = !!r && t !== "branches";
+  return (
+    <div class={"app" + (hasDetail ? " withdetail" : "")}>
+      <Sidebar />
+      {sidebarOpen.value && <div class="drawerscrim" onClick={() => (sidebarOpen.value = false)} />}
+      <main class="main">
+        {connection.value === "down" && <ConnectionBanner />}
+        {r ? (
+          <>
+            <Toolbar />
+            <div class="content">
+              {t === "graph" && <GraphView key={r.id} />}
+              {t === "changes" && <Changes key={r.id} />}
+              {t === "branches" && <Branches key={r.id} />}
+            </div>
+          </>
+        ) : (
+          <Welcome />
+        )}
+      </main>
+      {hasDetail && <Detail />}
+      {hasDetail && detailOpen.value && <div class="detailscrim" onClick={() => (detailOpen.value = false)} />}
+      <Dialog />
+      <MenuLayer />
+      <Switcher />
+      <FolderPicker />
+      <Toasts />
+    </div>
+  );
+}
