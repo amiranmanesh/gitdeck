@@ -3,14 +3,18 @@
 #   make build      web UI + daemon + GitDeck.app into ./build
 #   make up / down  run the daemon in the background without launchd
 #   make install    install the LaunchAgent so the web panel is always on (uninstall to remove)
-#   make test       Go tests (race) + Playwright e2e
+#   make test       Go tests (race) + Playwright e2e (all 6 viewports)
+#   make ci         what GitHub Actions runs: vet, Go tests, UI build, unit + e2e smoke, app build
+#   make dist       universal (arm64+x86_64) GitDeck.app + gitdeckd as zips with SHA256SUMS in build/dist
 
 SHELL := /bin/bash
 export PATH := /opt/homebrew/bin:/usr/local/bin:$(PATH)
 GOPROXY ?= https://proxy.golang.org,direct
 export GOPROXY
 
+# VERSION may come with a leading "v" (a git tag); the binary and the app use the plain number.
 VERSION    ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+VER        := $(patsubst v%,%,$(VERSION))
 PORT       ?= 47823
 BUILD      := build
 DAEMON     := $(BUILD)/gitdeckd
@@ -28,7 +32,7 @@ UID_       := $(shell id -u)
 DEV_PORT   ?= 47824
 DEV_HOME   ?= $(CURDIR)/.dev-home
 
-.PHONY: all help web build app dev up down install uninstall install-app test test-go test-e2e vet clean
+.PHONY: all help web build app dev up down install uninstall install-app test test-go test-e2e test-unit test-smoke vet ci dist clean
 
 all: build
 
@@ -48,7 +52,7 @@ web: web/dist/index.html
 
 $(DAEMON): $(GO_SRC) web/dist/index.html go.mod
 	@mkdir -p $(BUILD)
-	go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o $@ ./cmd/gitdeckd
+	go build -trimpath -ldflags "-s -w -X main.version=$(VER)" -o $@ ./cmd/gitdeckd
 
 app/.build/release/GitDeck: $(SWIFT_SRC)
 	cd app && swift build -c release
@@ -59,8 +63,8 @@ $(APP): $(DAEMON) app/.build/release/GitDeck packaging/Info.plist.in packaging/A
 	cp app/.build/release/GitDeck $(APP)/Contents/MacOS/GitDeck
 	cp $(DAEMON) $(APP)/Contents/Resources/gitdeckd
 	cp packaging/AppIcon.icns packaging/MenuBarIcon.png packaging/MenuBarIcon@2x.png $(APP)/Contents/Resources/
-	sed 's|@VERSION@|$(VERSION)|' packaging/Info.plist.in > $(APP)/Contents/Info.plist
-	@echo "built $(APP) ($(VERSION)). Unsigned: first launch needs right-click > Open."
+	sed 's|@VERSION@|$(VER)|' packaging/Info.plist.in > $(APP)/Contents/Info.plist
+	@echo "built $(APP) ($(VER)). Unsigned: first launch needs right-click > Open."
 
 app: $(APP)
 
@@ -134,6 +138,44 @@ test-e2e: web/dist/index.html tests/node_modules
 	cd tests && npx playwright test
 
 test: vet test-go test-e2e
+
+test-unit: tests/node_modules
+	cd tests && npm run test:unit
+
+# Two viewports (a phone and a desktop) instead of all six; this is what CI runs on every push.
+test-smoke: web/dist/index.html tests/node_modules
+	cd tests && npx playwright test --project=phone-390 --project=desktop-1280
+
+ci: vet test-go test-unit test-smoke build
+	@$(DAEMON) --version
+	@echo "ci ok"
+
+# ---- release artifacts ----------------------------------------------------------------------
+# Universal binaries (arm64 + x86_64), ad-hoc signed only (no Apple Developer ID, no notarization).
+UNI        := $(BUILD)/universal
+DIST       := $(BUILD)/dist
+GO_LDFLAGS := -s -w -X main.version=$(VER)
+
+dist: web/dist/index.html
+	rm -rf $(UNI) $(DIST)
+	mkdir -p $(UNI) $(DIST)
+	GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "$(GO_LDFLAGS)" -o $(UNI)/gitdeckd-arm64 ./cmd/gitdeckd
+	GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(GO_LDFLAGS)" -o $(UNI)/gitdeckd-amd64 ./cmd/gitdeckd
+	lipo -create -output $(UNI)/gitdeckd $(UNI)/gitdeckd-arm64 $(UNI)/gitdeckd-amd64
+	rm $(UNI)/gitdeckd-arm64 $(UNI)/gitdeckd-amd64
+	cd app && swift build -c release --arch arm64 --arch x86_64
+	mkdir -p $(UNI)/GitDeck.app/Contents/MacOS $(UNI)/GitDeck.app/Contents/Resources
+	cp "$$(cd app && swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/GitDeck" $(UNI)/GitDeck.app/Contents/MacOS/GitDeck
+	cp $(UNI)/gitdeckd $(UNI)/GitDeck.app/Contents/Resources/gitdeckd
+	cp packaging/AppIcon.icns packaging/MenuBarIcon.png packaging/MenuBarIcon@2x.png $(UNI)/GitDeck.app/Contents/Resources/
+	sed 's|@VERSION@|$(VER)|' packaging/Info.plist.in > $(UNI)/GitDeck.app/Contents/Info.plist
+	codesign --force --sign - $(UNI)/gitdeckd
+	codesign --force --sign - $(UNI)/GitDeck.app/Contents/Resources/gitdeckd
+	codesign --force --sign - $(UNI)/GitDeck.app
+	ditto -c -k --keepParent $(UNI)/GitDeck.app $(DIST)/GitDeck-$(VER)-macos-universal.zip
+	zip -qj $(DIST)/gitdeckd-$(VER)-macos-universal.zip $(UNI)/gitdeckd LICENSE
+	cd $(DIST) && shasum -a 256 *.zip > SHA256SUMS.txt
+	@echo; lipo -archs $(UNI)/gitdeckd; $(UNI)/gitdeckd --version; ls -l $(DIST)
 
 clean:
 	rm -rf $(BUILD) app/.build web/dist/assets web/dist/index.html

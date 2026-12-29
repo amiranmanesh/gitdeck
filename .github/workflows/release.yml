@@ -1,0 +1,59 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build universal app and daemon
+        run: make dist VERSION="${GITHUB_REF_NAME}"
+
+      - name: Check the artifacts
+        run: |
+          set -euo pipefail
+          ver="${GITHUB_REF_NAME#v}"
+          cd build/dist
+          shasum -a 256 -c SHA256SUMS.txt
+          mkdir check && cd check
+          unzip -q "../gitdeckd-${ver}-macos-universal.zip"
+          archs="$(lipo -archs gitdeckd)"
+          echo "daemon architectures: ${archs}"
+          [[ "${archs}" == *arm64* && "${archs}" == *x86_64* ]]
+          out="$(./gitdeckd --version)"
+          echo "${out}"
+          [[ "${out}" == "gitdeckd ${ver}" ]]
+          ditto -x -k "../GitDeck-${ver}-macos-universal.zip" app
+          lipo -archs app/GitDeck.app/Contents/MacOS/GitDeck
+          /usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" app/GitDeck.app/Contents/Info.plist
+          cd .. && rm -rf check
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" build/dist/*.zip build/dist/SHA256SUMS.txt \
+            --title "GitDeck ${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --verify-tag

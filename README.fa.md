@@ -1,0 +1,45 @@
+# GitDeck
+
+<p align="center"><img src="docs/screenshots/graph-1440.png" alt="GitDeck" width="900"></p>
+
+GitDeck یک Git control center برای macOS است. یک یا چند پوشه را که چند repository داخلش دارند اضافه می‌کنید و همه را یک‌جا می‌بینید: Graph تاریخچه شبیه Git Graph، تغییرات commit‌نشده با diff، branchها و کارهای روزمره‌ی Git. یک daemon کوچک (Go) خود UI را سرو می‌کند، پس حتی وقتی اپ بسته است هم از هر browser قابل استفاده است.
+
+[English README](README.md)
+
+## امکانات
+
+- چند repo در یک پنجره: hide، ترتیب، fold و label رنگی برای هر repo؛ با `Cmd+K` سریع بین repoها جابه‌جا می‌شوید.
+- Graph تاریخچه با lane، merge، برچسب branch و tag و ردیف «Uncommitted changes».
+- Changes: stage برای هر فایل یا هر block، commit، amend، stash.
+- Branch: ساخت، checkout، merge، rebase، tag، fetch، pull و push.
+- Syntax highlight در diff برای حدود ۳۰ زبان.
+- دستیار AI (اختیاری): نوشتن commit message و review تغییرات با Claude Code یا Codex که خودتان نصب دارید. API key لازم نیست و فایل‌های حساس هرگز فرستاده نمی‌شوند.
+- UI از موبایل ۳۶۰ پیکسل تا دسکتاپ بزرگ responsive است.
+
+## نصب
+
+1. از صفحه‌ی [Releases](https://github.com/amiranmanesh/gitdeck/releases/latest) فایل `GitDeck-<version>-macos-universal.zip` را بگیرید (Apple silicon و Intel) و `GitDeck.app` را در `/Applications` بگذارید.
+2. اپ با Apple Developer ID امضا نشده و notarize هم نشده است، پس Gatekeeper بار اول جلویش را می‌گیرد. یکی از این دو راه:
+   - روی `GitDeck.app` راست‌کلیک کنید، **Open** و دوباره **Open** (فقط یک بار).
+   - یا در Terminal: `xattr -dr com.apple.quarantine /Applications/GitDeck.app`
+3. برای ساخت از سورس: `make build` و بعد `open build/GitDeck.app`.
+
+## اجرا
+
+- اپ: `GitDeck.app` را باز کنید. `Cmd+O` یک پوشه اضافه می‌کند.
+- پنل وب: آدرس `http://127.0.0.1:47823`. بدون اپ: `build/gitdeckd serve`.
+- همیشه روشن: `make install` (LaunchAgent)، و `make uninstall` برای حذف.
+
+## تنظیمات و امنیت
+
+- فایل تنظیمات: `~/Library/Application Support/gitdeck/config.json`.
+- پیش‌فرض فقط روی `127.0.0.1` گوش می‌دهد. برای دسترسی از شبکه‌ی محلی، `"bind": "0.0.0.0"` را بگذارید؛ آن‌وقت ورود با token اجباری است (`gitdeckd token`). TLS ندارد، پس فقط روی شبکه‌ی قابل‌اعتماد یا پشت tunnel استفاده کنید.
+- token مثل password است؛ هر کس آن را داشته باشد روی repoهای شما عملیات Git انجام می‌دهد.
+
+## توسعه
+
+`make dev`، `make test-go`، `make test-e2e`، `make ci` و `make dist` در README انگلیسی توضیح داده شده‌اند.
+
+## مجوز
+
+[MIT](LICENSE)

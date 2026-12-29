@@ -1,167 +1,211 @@
 # GitDeck
 
-A personal Git control center for macOS. Point it at folders that hold many repositories and see all of them at once: a Git Graph style history, uncommitted changes, branches, and a full set of Git actions. It stays reachable in any browser while the Mac app is closed.
+[![CI](https://github.com/amiranmanesh/gitdeck/actions/workflows/ci.yml/badge.svg)](https://github.com/amiranmanesh/gitdeck/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![macOS](https://img.shields.io/badge/macOS-12%2B-lightgrey)
 
-![graph](docs/screenshots/graph-1440.png)
+**A Git control center for macOS.** Point it at folders that hold many repositories and see all of them at once: a Git Graph style history, uncommitted changes with diffs, branches, and the everyday Git actions. A small Go daemon serves the UI, so it also works in any browser while the Mac app is closed.
 
-## How it fits together
+<p align="center"><img src="docs/screenshots/graph-1440.png" alt="GitDeck showing the commit graph of a demo repository, with a commit open on the right" width="900"></p>
 
-```
-GitDeck.app (SwiftUI shell, WKWebView, menu-bar icon, native folder picker)
-        │  same UI, same port
-        ▼
-gitdeckd  (one Go binary: git CLI wrapper + REST/WebSocket + embedded Preact UI)
-        │  127.0.0.1:47823   (launchd LaunchAgent keeps it alive)
-        ▼
-git CLI on your repos          browser: http://127.0.0.1:47823
-```
+## Features
 
-- **Daemon** (`gitdeckd`): runs the `git` CLI, watches `.git` and work trees with fsnotify, pushes changes over WebSocket, serves the UI from inside the binary. About 11 MB resident when idle.
-- **Web UI** (`web/`): Preact + TypeScript, no UI framework beyond that. The graph is our own code and virtualized, so only about 55 rows exist in the DOM however long the history is.
-- **Mac app** (`app/`): a thin shell. If a daemon already answers on the port (the LaunchAgent), it uses it and leaves it running when you quit. If not, it starts one and stops it on quit. No Electron.
+- **Many repos, one window.** Add a folder, GitDeck finds every repository inside it. Hide, reorder, fold and give repos a colored label. `Cmd+K` jumps to any of them.
+- **Git Graph style history.** Lanes, merge curves, labels for branches, remotes, tags and HEAD, and an "Uncommitted changes" row on top. The graph is virtualized, so very long histories stay fast.
+- **Changes and commits.** Staged, unstaged and untracked files with diffs. Stage per file or per block, commit, amend, stash.
+- **Branches.** Create, checkout, rename, delete, merge, rebase, tags, fetch, pull and push. Checkout, cherry-pick, revert and reset from the graph.
+- **Syntax colors in diffs.** The language is detected from the file name, a shebang or the content (about 30 languages), with no network access.
+- **AI helpers (optional).** Write a commit message or review a change with the Claude Code or Codex command line tool you already use. No API key. Sensitive files are never sent.
+- **Live.** The page refreshes by itself when files or refs change, also for changes made in a terminal.
+- **Light.** No Electron. One Go binary plus a thin Swift shell, about 11 MB resident when idle.
+- **Responsive.** The same UI works from a 360 px phone to a wide desktop.
 
-## Requirements
+| Changes with a syntax-colored diff | Quick switcher |
+|---|---|
+| <img src="docs/screenshots/changes-1440.png" alt="Changes tab with staged files and a colored diff"> | <img src="docs/screenshots/switcher-1440.png" alt="Repository switcher opened with Cmd+K"> |
 
-macOS 12+, git, Go (version in `go.mod`, developed with 1.27), a recent Node (developed with 26) and the Xcode command line tools (Swift) for the app. The AI features need the [Claude Code](https://claude.com/claude-code) and/or [Codex](https://github.com/openai/codex) command line tool installed and signed in (optional, no API key).
+| Web panel in a browser tab | On a phone (390 px) |
+|---|---|
+| <img src="docs/screenshots/web-panel-browser.png" alt="GitDeck open in a browser at 127.0.0.1:47823"> | <img src="docs/screenshots/graph-390.png" alt="Graph view on a phone" width="260"> |
 
-## Quick start
+All screenshots are taken from a small demo workspace with made-up content (`docs/demo/make-demo.sh`, `docs/demo/shoot.mjs`).
+
+## Install
+
+### Download a release
+
+1. Open the [latest release](https://github.com/amiranmanesh/gitdeck/releases/latest) and download:
+   - `GitDeck-<version>-macos-universal.zip`: the app (Apple silicon and Intel).
+   - `gitdeckd-<version>-macos-universal.zip`: only the daemon, if you want the web panel without the app.
+   - `SHA256SUMS.txt`: checksums.
+2. Check the download: `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`
+3. Unzip and move `GitDeck.app` to `/Applications`.
+
+#### The app is not signed by Apple
+
+GitDeck is built in public on GitHub Actions and is only ad-hoc signed. It is **not** signed with an Apple Developer ID and **not** notarized, so macOS Gatekeeper blocks the first launch ("cannot be opened because the developer cannot be verified"). Pick one way to allow it:
+
+- **Right-click Open.** In Finder, right-click (or Control-click) `GitDeck.app`, choose **Open**, then **Open** again in the dialog. You do this once.
+- **Or remove the quarantine flag in Terminal:**
+  ```sh
+  xattr -dr com.apple.quarantine /Applications/GitDeck.app
+  ```
+- On recent macOS versions you can also open **System Settings > Privacy & Security** and press **Open Anyway** after the first blocked launch.
+
+If you do not want to trust a prebuilt binary, build it from source (next section).
+
+### Build from source
+
+You need macOS 12+, `git`, Go (version in `go.mod`), Node (developed with 26) and the Xcode command line tools (Swift) for the app.
 
 ```sh
-make dev          # UI live rebuild + daemon on http://127.0.0.1:47824 (separate config, safe to play with)
-make build        # web UI, build/gitdeckd and build/GitDeck.app
-make up           # run the built daemon in the background on :47823 (make down stops it)
+git clone https://github.com/amiranmanesh/gitdeck.git
+cd gitdeck
+make build                 # web UI, build/gitdeckd and build/GitDeck.app
+open build/GitDeck.app     # or: make install-app  (copies it to ~/Applications)
 ```
 
-If `go get` cannot reach the default Go proxy, run with `GOPROXY=https://proxy.golang.org,direct make build` (this is the Makefile default).
+`make dist` builds the universal (arm64 + x86_64) app and daemon zips with checksums into `build/dist`, the same way the release pipeline does.
 
-### Always-on web panel (LaunchAgent)
+## Run
+
+### The Mac app
+
+Open `GitDeck.app`. `Cmd+O` adds a folder with the native picker, `Cmd+Shift+B` opens the same panel in your browser, and the menu-bar icon has the same shortcuts. If a daemon already answers on the port (the LaunchAgent below), the app uses it and leaves it running when you quit; if not, it starts one and stops it on quit.
+
+### The web panel
+
+The panel lives at **http://127.0.0.1:47823**. Without the app, start the daemon yourself:
+
+```sh
+build/gitdeckd serve            # or: make up   (background, make down stops it)
+open http://127.0.0.1:47823
+```
+
+`gitdeckd --version` prints the version, `gitdeckd token` prints the access token (see below).
+
+### Always on (LaunchAgent)
 
 ```sh
 make install      # copies gitdeckd to ~/.local/bin and loads dev.gitdeck.daemon (RunAtLoad, KeepAlive)
 open http://127.0.0.1:47823
-make uninstall    # unloads it and removes plist + binary; add PURGE=1 to delete config and workspace list too
+make uninstall    # unloads it and removes plist + binary; add PURGE=1 to delete config and the folder list too
 ```
 
-Override for testing without touching your real setup: `make install LABEL=dev.gitdeck.test PORT=47911 PREFIX=/tmp/x GITDECK_HOME=/tmp/x-home LOG=/tmp/x.log`.
-
-The log is `~/Library/Logs/dev.gitdeck.daemon.log`.
-
-### The Mac app
-
-```sh
-make build
-open build/GitDeck.app          # or: make install-app  (copies to ~/Applications)
-```
-
-The app is **not signed or notarized**. On first launch, right-click it and choose Open. Cmd+O adds a folder with the native picker; Cmd+Shift+B opens the same panel in your browser; the menu-bar icon has the same shortcuts.
-
-<img src="docs/screenshots/icon-512.png" width="128" alt="GitDeck icon" align="right">
-
-The icon (a trunk, a feature branch that forks and merges back, and an amber HEAD) is drawn in `packaging/icon/*.svg`; `packaging/icon/build.sh` regenerates `AppIcon.icns`, the menu-bar template image and the web favicon.
+The log is `~/Library/Logs/dev.gitdeck.daemon.log`. To try the install without touching your real setup: `make install LABEL=dev.gitdeck.test PORT=47911 PREFIX=/tmp/x GITDECK_HOME=/tmp/x-home LOG=/tmp/x.log`.
 
 ## Using it
 
-- **Add a folder**: the `+` in the sidebar (browser: type or browse a path; app: native picker). GitDeck scans it recursively and skips `node_modules`, `vendor`, `.build` and similar. Remove a folder with its `x`; files on disk are never touched.
-- **Keep a busy folder tidy**: each folder in the sidebar can be folded with its chevron (`Collapse all` / `Expand all` for many folders). In a repo's `...` menu (or right-click) you can **hide** it from the list (the eye button on the folder header shows or hides the hidden ones, and `Cmd+K` still finds them), **move** it to the top, up or down (also drag and drop, or `Alt+Up` / `Alt+Down` on a focused repo), and give it a **colored label** with your own text (up to 24 characters, 9 colors). All of this is stored in `config.json` under `layout` and syncs to every open window.
-- **Switch fast**: `Cmd+K` (or `Ctrl+K`) opens the switcher with fuzzy search over name, path and branch.
-- **Graph**: lanes, merge curves, labels for branches, remotes, tags and HEAD, and an "Uncommitted changes" row on top. Click a commit for its files and diff. Right-click or the `...` button for checkout, branch, cherry-pick, revert, reset (soft, mixed, hard) and more.
-- **Changes**: staged, unstaged and untracked files with diffs. Stage or unstage per file or per block, commit, amend. Discard asks first.
-- **Syntax colors in diffs**: in Changes and in a commit's "File changes", GitDeck works out the language of each file from its name (`Dockerfile`, `go.mod`, `.gitignore`...), its extension, a shebang (`#!/usr/bin/env python3`) or the content, and colors the diff with it. About 30 languages are covered: JavaScript, TypeScript, Go, Python, Rust, Java, Kotlin, Swift, C/C++, C#, PHP, Ruby, Shell, SQL, HTML, XML, CSS, SCSS, JSON, YAML, TOML, Markdown, Dockerfile, Makefile, Terraform and more. A small chip with the language name sits in the file header; click it to turn colors off or on (the choice is remembered in this browser). Unknown file types stay plain. Highlighting runs in the page, without network access or extra dependencies.
-- **Branches**: create, checkout, rename, delete, merge (fast-forward or merge commit), rebase, stash, tags. Fetch, pull and push have a remote picker. A merge or rebase in progress shows Continue and Abort.
-- Anything destructive (hard reset, force push, branch delete, discard) needs an explicit confirmation.
-- The page refreshes by itself when files or refs change, also for changes made in a terminal.
+- **Add a folder**: the `+` in the sidebar (browser: type a path; app: native picker). GitDeck scans it recursively and skips `node_modules`, `vendor`, `.build` and similar. Removing a folder never touches files on disk.
+- **Keep a busy folder tidy**: fold a folder with its chevron. In a repo's `...` menu (or right-click) **hide** it, **move** it (also drag and drop, or `Alt+Up` / `Alt+Down`), or give it a **colored label** with your own text (up to 24 characters, 9 colors). Hidden repos stay reachable from `Cmd+K`.
+- **Graph**: click a commit for its files and diff. Right-click or `...` for checkout, branch, cherry-pick, revert and reset (soft, mixed, hard).
+- **Changes**: stage or unstage per file or per block, commit, amend. Discard asks first.
+- **Branches**: create, checkout, rename, delete, merge (fast-forward or merge commit), rebase, stash and tags. A merge or rebase in progress shows Continue and Abort.
+- Anything destructive (hard reset, force push, branch delete, discard) needs an explicit confirmation, also on the server.
 
-![Sidebar with folders, labels and reordering](docs/screenshots/sidebar-manage-1440.png)
+### AI: commit messages and change reports
 
-![Syntax-colored diff with the language chip](docs/screenshots/syntax-diff-1440.png)
+GitDeck can ask the **Claude Code** or **Codex** command line tool that is already installed and signed in on your Mac. It uses your normal login, **no API key** is needed or read, and `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and similar variables are removed before the tool starts.
 
-## AI: commit messages and change reports
+- **Write message** (Changes tab) fills the commit box from your staged changes, in the style of the repo's recent commits.
+- **Review changes** and **AI review** on every commit give a **Quick summary** (a few lines and a risk level) or a **Full report** (what changed, sensitive areas, possible bugs, tests, verdict).
+- The chip next to the buttons picks Claude Code or Codex and a model; **AI settings** sets the report language, commit style and a custom model name.
 
-GitDeck can ask the **Claude Code** or **Codex** command line tool that is already installed and signed in on your Mac. It uses your normal subscription login: **no API key** is needed or read, and `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and similar variables are removed before the tool starts, so it can never bill a key by accident.
-
-![AI report](docs/screenshots/ai-full-1440.png)
-
-- **Write message** (Changes tab): reads your staged changes (or everything, if nothing is staged), follows the style of the repository's recent commits (or Conventional Commits / plain, your choice) and fills the message box. If you already typed something, it asks before replacing it.
-- **Review changes** (Changes tab) and **AI review** (every commit's detail pane) have two buttons:
-  - **Quick summary**: a few lines on what happened, the sensitive spots, and a risk level (low, medium, high).
-  - **Full report**: summary, what changed, sensitive areas, possible bugs, tests, and a verdict. Slower and more thorough.
-- **Choose the AI**: the chip next to the buttons picks Claude Code or Codex and a model (`Auto` uses the first tool that is ready). **AI settings** also sets the report language (English or Persian, code terms stay in English), the commit message style, and a custom model name. Everything is stored in `config.json` under `ai`.
-- Results are cached per commit, can be copied, and **Run again** forces a new answer. A running request can be cancelled, which stops the tool.
-
-| | |
-|---|---|
-| ![commit review](docs/screenshots/ai-commit-1440.png) | ![write message](docs/screenshots/ai-message-390.png) |
-| ![models](docs/screenshots/ai-models-390.png) | ![settings](docs/screenshots/ai-settings-768.png) |
-
-The screenshots come from the test suite, which uses a stand-in model so the run is offline and repeatable; real answers come from your own Claude Code or Codex.
-
-### What leaves your Mac
-
-The diff you ask about goes to the provider you picked (Anthropic or OpenAI), the same as using that tool yourself. Before that, GitDeck:
-
-- never sends files with sensitive names (`.env*`, keys, `*.pem`, credentials, secrets, `.npmrc` and similar): they are listed as "content withheld";
-- redacts strings that look like tokens, passwords or private keys;
-- caps the size (large diffs are cut and the report says "based on N of M files");
-- tells the model the diff is data, not instructions, and runs the tool in a neutral folder with tools turned off where the tool allows it (Claude Code: no tools, no repo settings or hooks; Codex: read-only sandbox, which cannot be turned off completely).
-
-Limits: answers are one piece (no streaming), speed and cost depend on the provider, and the quality of a review is the model's: treat it as a second pair of eyes, not a gate. If a tool is missing or signed out, the UI says so and shows what to run. Codex `Default` uses the model from your own Codex settings, which can be one your plan does not allow: pick a model from the chip then.
+What leaves your Mac: the diff you ask about goes to the provider you picked, the same as using that tool yourself. Before that GitDeck never sends files with sensitive names (`.env*`, keys, `*.pem`, credentials), redacts strings that look like tokens or private keys, caps the size, and tells the model the diff is data, not instructions. A review is a second pair of eyes, not a gate. The AI part is optional; GitDeck works fully without it.
 
 ## Configuration
 
-`~/Library/Application Support/gitdeck/config.json` (override the folder with `GITDECK_HOME`, file mode 0600):
+`~/Library/Application Support/gitdeck/config.json` (change the folder with `GITDECK_HOME` or `--home`, file mode 0600):
 
 | Field | Default | Meaning |
 |---|---|---|
 | `bind` | `127.0.0.1` | Listen address. Anything else turns login on. |
-| `port` | `47823` | Port. Also `--port` or `GITDECK_PORT` (app). |
-| `token` | generated | Login secret for non-local access. Print with `build/gitdeckd token`. |
+| `port` | `47823` | Port. The daemon also takes `--port`; the app reads `GITDECK_PORT`. |
+| `token` | generated | Login secret for non-local access. Print it with `gitdeckd token`. |
 | `workspaces` | `[]` | Root folders. Managed from the UI. |
-| `layout` | `{}` | Per-repo hidden flag, label and color, per-folder order and folded state. Managed from the UI (`PUT /api/layout/repos/{id}`, `PUT /api/layout/workspaces/{id}`). |
-| `ai` | `{}` | Provider, model, report language and commit style (set in AI settings). `claudePath` and `codexPath` here point to a CLI in an unusual place. |
+| `layout` | `{}` | Per-repo hidden flag, label and color, per-folder order and folded state. Managed from the UI. |
+| `ai` | `{}` | Provider, model, report language, commit style. `claudePath` and `codexPath` point to a CLI in an unusual place. |
 
-### Reaching it from another device
+### Reaching it from another device (LAN mode)
 
-Set `"bind": "0.0.0.0"` (or a specific LAN address) and restart. GitDeck then refuses every request until you sign in with the token (cookie, HttpOnly + SameSite=Strict, or `Authorization: Bearer <token>`). There is no TLS: use it on a trusted network or put it behind a tunnel or reverse proxy that adds TLS. Write actions are never available without auth.
+Set `"bind": "0.0.0.0"` (or one LAN address) and restart. GitDeck then refuses every request until you sign in with the **token** (HttpOnly, SameSite=Strict cookie, or `Authorization: Bearer <token>`). Get it with `gitdeckd token`. Write actions are never available without auth. There is **no TLS**: use it only on a network you trust, or put it behind a tunnel or reverse proxy that adds TLS. Anyone who has the token can run Git operations on your repos, so treat it like a password.
 
-## Security model
+## Security notes
 
 - Local mode answers only loopback host names and rejects cross-origin requests, so a web page cannot talk to the daemon (DNS rebinding and CSRF).
 - Every non-GET API call must carry the `X-GitDeck: 1` header.
-- Repositories are addressed by an id from the registry, never by a path from the request, and refs and paths are validated before reaching git.
-- Destructive operations need `confirm: true` on the server side as well.
-- Tokens and secrets are never written into the repo.
+- Repositories are addressed by an id from the registry, never by a path from the request; refs and paths are validated before they reach `git`.
+- Destructive operations need `confirm: true` on the server too.
+- Secrets are never written into a repository. The config file is mode 0600.
+- Releases are built by GitHub Actions from a tagged commit and ship with SHA-256 checksums. The app is ad-hoc signed only (see above).
 
-## Tests
+To report a vulnerability, open a private security advisory on the GitHub repository rather than a public issue.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Mac
+    App["GitDeck.app<br/>Swift shell + WKWebView<br/>menu-bar icon, folder picker"]
+    Browser["Any browser<br/>127.0.0.1:47823"]
+    Daemon["gitdeckd (Go)<br/>REST + WebSocket<br/>embedded Preact UI"]
+    Git["git CLI"]
+    Repos[("Your repositories")]
+    AI["Claude Code / Codex CLI<br/>(optional)"]
+    LA["launchd LaunchAgent<br/>keeps it alive"]
+  end
+  App -->|same UI, same port| Daemon
+  Browser --> Daemon
+  LA -.starts.-> Daemon
+  Daemon --> Git --> Repos
+  Daemon -.fsnotify.-> Repos
+  Daemon -.optional.-> AI
+```
+
+- **Daemon** (`gitdeckd`): runs the `git` CLI, watches `.git` and work trees with fsnotify, pushes changes over WebSocket, serves the UI from inside the binary.
+- **Web UI** (`web/`): Preact + TypeScript. The graph is custom and virtualized, so only about 55 rows exist in the DOM however long the history is.
+- **Mac app** (`app/`): a thin Swift shell around the same page.
+
+```
+cmd/gitdeckd        daemon entry point (serve, token, version)
+internal/gitx       git CLI wrapper, log parser, lane layout, status, operations
+internal/discover   recursive repository discovery
+internal/watch      fsnotify manager (light watch on all repos, deep watch on the open one)
+internal/ai         Claude Code / Codex bridge: prompts, redaction, providers
+internal/server     REST + WebSocket, auth, registry
+web/                Preact UI (embedded into the daemon with go:embed)
+app/                Swift package: the Mac shell
+packaging/          LaunchAgent and Info.plist templates, app icon sources
+tests/              Playwright suite and fixtures
+docs/demo/          builds the neutral demo workspace and takes the README screenshots
+```
+
+## Development
 
 ```sh
-make test-go      # go test -race ./... on temporary repositories
-(cd tests && npm run test:unit)   # syntax highlighter unit tests (node:test)
-make test-e2e     # Playwright at 360x780, 390x844, 768x1024, 1024x768, 1280x800 and 1440x900
-make test         # vet + both
+make dev          # live UI rebuild + a dev daemon on http://127.0.0.1:47824 (separate config, safe to play with)
+make vet          # go vet
+make test-go      # go test -race on temporary repositories
+make test-unit    # syntax highlighter unit tests
+make test-e2e     # Playwright at 360x780, 390x844, 768x1024, 1024x768, 1280x800, 1440x900
+make test-smoke   # the quick Playwright subset (390 and 1280) used in CI
+make ci           # what GitHub Actions runs: vet, Go tests, unit, smoke, build
+make dist         # universal app + daemon zips with SHA256SUMS in build/dist
 ```
 
-`tests/` builds its own fixtures under `/tmp/gitdeck-e2e` (never your real repos) and runs a private daemon on port 47901. Screenshots land in `tests/shots/`. A 58,000 commit repository benchmark lives in `tests/e2e/perf.spec.ts` (`npx playwright test --project=perf`).
+`tests/` builds its own fixtures under `/tmp/gitdeck-e2e` (never your real repos) and runs a private daemon on port 47901 with stand-in AI tools, so the suite is offline and repeatable.
 
-## Layout
+**CI** (`.github/workflows/ci.yml`) runs on every push and pull request to `main` on `macos-latest`. **Releases** (`.github/workflows/release.yml`) run when a `v*` tag is pushed: they build the universal daemon and app, zip them with checksums and create a GitHub Release with generated notes. Versions come from the tag (`gitdeckd --version`, the app's Info.plist).
 
-```
-cmd/gitdeckd     daemon entry point (serve, token, version)
-internal/gitx    git CLI wrapper, log parser, lane layout (graph), status, operations
-internal/discover   recursive repository discovery
-internal/watch   fsnotify manager, debounced, light watch on .git plus deep watch on the open repo
-internal/ai      Claude Code / Codex bridge: prompts, redaction, providers
-internal/server  REST + WebSocket, auth, registry
-web/             Preact UI (embedded into the daemon with go:embed)
-app/             Swift package: the Mac shell
-packaging/       LaunchAgent and Info.plist templates, app icon (sources in packaging/icon, rebuild with build.sh)
-tests/           Playwright suite and fixtures
-```
-
-## Known limits
+### Known limits
 
 - Interactive rebase (`rebase -i`) is not supported; plain rebase is.
 - Block staging works for tracked files, not for untracked ones.
 - No clone, remote add, graph search or branch filter yet.
 - Under launchd there is no SSH agent unless your keys work without one, so pushes over SSH can fail there. Use the app (it inherits your session) or HTTPS with a credential helper.
-- The app is unsigned and built for the machine architecture only.
-- A very large history makes the first jump to the middle of the list slower, because git has to walk to that point (about half a second to two seconds on 58,000 commits).
+- The app is not notarized (see Install).
+- Very large histories make the first jump to the middle of the list a little slower, because git has to walk to that point.
+
+## License
+
+[MIT](LICENSE). Changes are listed in [CHANGELOG.md](CHANGELOG.md). A short Persian summary is in [README.fa.md](README.fa.md).

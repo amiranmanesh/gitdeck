@@ -31,6 +31,10 @@ func main() {
 
 	cmd := "serve"
 	args := os.Args[1:]
+	if len(args) > 0 && isVersionFlag(args[0]) {
+		fmt.Println(versionLine())
+		return
+	}
 	if len(args) > 0 && len(args[0]) > 0 && args[0][0] != '-' {
 		cmd, args = args[0], args[1:]
 	}
@@ -40,7 +44,7 @@ func main() {
 	case "token":
 		os.Exit(token(args))
 	case "version":
-		fmt.Println("gitdeckd", version)
+		fmt.Println(versionLine())
 	case "help":
 		usage()
 	default:
@@ -50,13 +54,18 @@ func main() {
 	}
 }
 
+// versionLine is what `gitdeckd --version` prints, e.g. "gitdeckd 0.1.0".
+func versionLine() string { return "gitdeckd " + version }
+
+func isVersionFlag(a string) bool { return a == "--version" || a == "-version" || a == "-v" }
+
 func usage() {
 	fmt.Print(`gitdeckd - GitDeck daemon
 
 Usage:
   gitdeckd [serve] [--home DIR] [--bind ADDR] [--port N] [--ui DIR]
   gitdeckd token  [--home DIR]     print the access token (needed when bound beyond localhost)
-  gitdeckd version
+  gitdeckd version | --version
 
 Config lives in $GITDECK_HOME or ~/Library/Application Support/gitdeck/config.json.
 `)

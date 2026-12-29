@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to GitDeck are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
+
+## [0.1.0] - 2026-12-29
+
+First public release.
+
+### Added
+- **Multi-repo workspace**: add folders, repositories are discovered recursively; quick switcher (`Cmd+K`) with fuzzy search over name, path and branch.
+- **Git Graph style history**: lanes, merge curves, labels for branches, remotes, tags and HEAD, an "Uncommitted changes" row, virtualized rendering for very long histories.
+- **Changes**: staged, unstaged and untracked files, per-file and per-block staging, commit, amend, stash, discard with confirmation.
+- **Branches and tags**: create, checkout, rename, delete, merge (fast-forward or merge commit), rebase with Continue and Abort, fetch, pull and push with a remote picker.
+- **Commit actions** from the graph: checkout, new branch, cherry-pick, revert, reset (soft, mixed, hard).
+- **Sidebar management**: hide, reorder (menu, drag and drop, `Alt+Arrow`), fold folders, and colored labels with custom text.
+- **Syntax colors** in diffs for about 30 languages, detected from file name, shebang or content, with a language chip to turn colors off.
+- **AI helpers (optional)**: commit message writer, quick summary and full report for changes and commits, through the Claude Code or Codex CLI (no API key); sensitive files withheld and secrets redacted before anything is sent.
+- **Web panel** on `127.0.0.1:47823`, usable in any browser; live refresh over WebSocket when files or refs change.
+- **Mac app** (SwiftUI/WKWebView shell) with menu-bar icon and native folder picker; **LaunchAgent** (`make install`) to keep the panel always on.
+- **LAN mode**: binding beyond localhost requires a token (HttpOnly cookie or Bearer header).
+- **Security**: loopback-only Host and Origin checks (DNS rebinding and CSRF), `X-GitDeck` header on writes, repos addressed by id, server-side confirmation for destructive operations.
+- **Responsive UI** from 360 px phones to wide desktops, covered by Playwright tests at six viewports.
+- **Release pipeline**: GitHub Actions CI (vet, Go tests, UI build, Playwright smoke, app build) and a tag-driven release workflow that builds a universal (arm64 + x86_64) app and daemon with SHA-256 checksums; `gitdeckd --version`.
+
+### Known limits
+- The app is ad-hoc signed only and not notarized: see the README for the Gatekeeper step.
+- No interactive rebase, clone, remote add, graph search or branch filter yet.
+
+[0.1.0]: https://github.com/amiranmanesh/gitdeck/releases/tag/v0.1.0

@@ -17,3 +17,6 @@ tests/shots/
 .DS_Store
 .env
 .dev-home/
+.env.*
+*.pem
+*.log

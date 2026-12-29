@@ -1,0 +1,9 @@
+# gitleaks config: default rules plus one narrow allowlist.
+# internal/ai/*_test.go contain fake credentials (e.g. AKIAABCDEFGHIJKLMNOP) on purpose:
+# the tests prove that the AI bridge redacts such strings before anything is sent.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "fake credentials used by the redaction tests"
+paths = ['''internal/ai/(ai|redact)_test\.go''']
