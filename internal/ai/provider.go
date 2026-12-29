@@ -105,7 +105,9 @@ func cleanEnv(bin string) []string {
 	if path != "" {
 		dirs = append(dirs, path)
 	}
-	env = append(env, "PATH="+strings.Join(dirs, ":"), "NO_COLOR=1", "CI=1")
+	env = append(env, "PATH="+strings.Join(dirs, ":"), "NO_COLOR=1", "CI=1",
+		// Claude Code otherwise attaches any file an "@path" in the prompt points at, even with no tools.
+		"CLAUDE_CODE_DISABLE_FILE_MENTIONS=1")
 	// Claude Code finds its keychain login through USER; a bare environment may not have it.
 	if os.Getenv("USER") == "" {
 		if u, err := user.Current(); err == nil && u.Username != "" {
@@ -239,14 +241,18 @@ func detectCodex(ctx context.Context, override, dir string) ProviderInfo {
 	return p
 }
 
+// codexHome is where the Codex CLI keeps its settings and login.
+func codexHome() string {
+	if home := os.Getenv("CODEX_HOME"); home != "" {
+		return home
+	}
+	u, _ := os.UserHomeDir()
+	return filepath.Join(u, ".codex")
+}
+
 // codexModels reads the model list the Codex CLI itself caches.
 func codexModels() ([]Model, map[string][]string) {
-	home := os.Getenv("CODEX_HOME")
-	if home == "" {
-		u, _ := os.UserHomeDir()
-		home = filepath.Join(u, ".codex")
-	}
-	b, err := os.ReadFile(filepath.Join(home, "models_cache.json"))
+	b, err := os.ReadFile(filepath.Join(codexHome(), "models_cache.json"))
 	if err != nil {
 		return nil, nil
 	}
@@ -292,15 +298,96 @@ func hasLevel(ls []string, want string) bool {
 	return false
 }
 
+// The CLIs see text from a repository, which anybody who can get a commit into it controls.
+// Every run is therefore locked down so that nothing outside the prompt can be read.
+
+// claudeSettings is a second lock next to --tools "" and CLAUDE_CODE_DISABLE_FILE_MENTIONS.
+const claudeSettings = `{"permissions":{"blockReadsOutsideWorkingDirectories":true}}`
+
+func claudeArgs(model, effort string) []string {
+	args := []string{"-p", "--output-format", "json", "--no-session-persistence", "--tools", "",
+		"--disable-slash-commands", "--strict-mcp-config", "--setting-sources", "user",
+		"--settings", claudeSettings, "--effort", effort}
+	if model != "" {
+		args = append(args, "--model", model)
+	}
+	return args
+}
+
+// codexFilesystem is all a Codex sandbox may read: the platform basics and the (empty) work
+// directory. The temp directories are denied because the basics would include them.
+const codexFilesystem = `permissions.gitdeck.filesystem={":minimal"="read",":workspace_roots"="read",":tmpdir"="deny","/tmp"="deny","/private/tmp"="deny"}`
+
+// codexDisabled are the Codex features that could read, run or reach something.
+var codexDisabled = []string{"hooks", "shell_tool", "unified_exec", "apps", "plugins", "multi_agent", "view_image",
+	"computer_use", "browser_use", "image_generation", "goals", "tool_suggest"}
+
+// codexArgs deliberately ignores the user's config.toml and rules: they can add MCP servers,
+// hooks and "always allow" command rules. A Codex that does not know one of these flags
+// fails instead of running unprotected.
+func codexArgs(workDir, outPath, model, effort string) []string {
+	args := []string{"exec", "--ephemeral", "--skip-git-repo-check", "-C", workDir, "-o", outPath,
+		"--strict-config", "--ignore-user-config", "--ignore-rules",
+		"-c", `default_permissions="gitdeck"`, "-c", codexFilesystem, "-c", "project_doc_max_bytes=0",
+		"--no-subagents", "--web-search", "disabled"}
+	for _, f := range codexDisabled {
+		args = append(args, "--disable", f)
+	}
+	if model != "" {
+		args = append(args, "-m", model)
+	}
+	if effort != "" {
+		args = append(args, "--effort", effort)
+	}
+	return append(args, "-")
+}
+
+// codexConfigModel is the model the user picked in Codex itself. It is read here because the
+// run ignores config.toml.
+func codexConfigModel() string {
+	b, err := os.ReadFile(filepath.Join(codexHome(), "config.toml"))
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			break // only top-level keys
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok || strings.TrimSpace(k) != "model" {
+			continue
+		}
+		v = strings.TrimSpace(v)
+		if len(v) < 2 || (v[0] != '"' && v[0] != '\'') {
+			return ""
+		}
+		end := strings.IndexByte(v[1:], v[0])
+		if end < 0 || !ValidModel(v[1:1+end]) {
+			return ""
+		}
+		return v[1 : 1+end]
+	}
+	return ""
+}
+
+// A zero width space after every "@" stops "@path" from being read as a file mention.
+const mentionGuard = "@\u200b"
+
+func guardMentions(s string) string { return strings.ReplaceAll(s, "@", mentionGuard) }
+
+func unguardMentions(s string) string { return strings.ReplaceAll(s, mentionGuard, "@") }
+
 // runProvider sends the prompt through the CLI and returns the model's answer.
 func runProvider(ctx context.Context, p ProviderInfo, workDir, prompt, model, effort string) (string, error) {
+	out, err := runCLI(ctx, p, workDir, guardMentions(prompt), model, effort)
+	return unguardMentions(out), err
+}
+
+func runCLI(ctx context.Context, p ProviderInfo, workDir, prompt, model, effort string) (string, error) {
 	switch p.ID {
 	case "claude":
-		args := []string{"-p", "--output-format", "json", "--no-session-persistence", "--tools", "", "--disable-slash-commands", "--strict-mcp-config", "--setting-sources", "user", "--effort", effort}
-		if model != "" {
-			args = append(args, "--model", model)
-		}
-		out, se, err := execCLI(ctx, p.path, workDir, prompt, args...)
+		out, se, err := execCLI(ctx, p.path, workDir, prompt, claudeArgs(model, effort)...)
 		var res struct {
 			Result  string `json:"result"`
 			IsError bool   `json:"is_error"`
@@ -325,22 +412,25 @@ func runProvider(ctx context.Context, p ProviderInfo, workDir, prompt, model, ef
 		}
 		return "", &Error{Code: CodeFailed, Msg: "Claude Code failed: " + msg}
 	case "codex":
-		f, err := os.CreateTemp(workDir, "out-*.txt")
+		// The answer file lives next to the work directory, out of the sandbox's reach.
+		outDir := workDir + "-out"
+		if err := os.MkdirAll(outDir, 0o700); err != nil {
+			return "", err
+		}
+		f, err := os.CreateTemp(outDir, "out-*.txt")
 		if err != nil {
 			return "", err
 		}
 		outPath := f.Name()
 		f.Close()
 		defer os.Remove(outPath)
-		args := []string{"exec", "--ephemeral", "--sandbox", "read-only", "--skip-git-repo-check", "-C", workDir, "-o", outPath}
-		if model != "" {
-			args = append(args, "-m", model)
+		if model == "" {
+			model = codexConfigModel()
 		}
-		if effort != "" && hasLevel(p.levels[model], effort) {
-			args = append(args, "--effort", effort)
+		if !hasLevel(p.levels[model], effort) {
+			effort = ""
 		}
-		args = append(args, "-")
-		_, se, runErr := execCLI(ctx, p.path, workDir, prompt, args...)
+		_, se, runErr := execCLI(ctx, p.path, workDir, prompt, codexArgs(workDir, outPath, model, effort)...)
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
@@ -356,6 +446,9 @@ func runProvider(ctx context.Context, p ProviderInfo, workDir, prompt, model, ef
 			msg = "empty answer"
 		}
 		e := &Error{Code: CodeFailed, Msg: "Codex failed: " + msg}
+		if strings.Contains(msg, "unexpected argument") || strings.Contains(msg, "unknown feature") || strings.Contains(msg, "unknown configuration") {
+			e.Hint = "Update the Codex CLI: GitDeck only runs a version that can be locked down."
+		}
 		if strings.Contains(msg, "not supported") {
 			e.Hint = "Pick a specific model with the model button next to this message (Default uses the model from your own Codex settings)."
 		}

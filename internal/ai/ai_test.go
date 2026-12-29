@@ -20,7 +20,7 @@ case "$1" in
 esac
 cat > "$FAKE_DIR/claude.prompt"
 echo "$@" > "$FAKE_DIR/claude.args"
-echo "KEY=$ANTHROPIC_API_KEY" > "$FAKE_DIR/claude.env"
+echo "KEY=$ANTHROPIC_API_KEY MENTIONS_OFF=$CLAUDE_CODE_DISABLE_FILE_MENTIONS" > "$FAKE_DIR/claude.env"
 if [ -f "$FAKE_DIR/claude.fail" ]; then echo '{"result":"boom","is_error":true}'; exit 1; fi
 if [ -f "$FAKE_DIR/claude.sleep" ]; then sleep 30; fi
 if grep -q "RISK:" "$FAKE_DIR/claude.prompt"; then
@@ -121,7 +121,7 @@ func TestProvidersAndCommitMessage(t *testing.T) {
 		}
 	}
 	env, _ := os.ReadFile(filepath.Join(dir, "claude.env"))
-	if strings.TrimSpace(string(env)) != "KEY=" {
+	if strings.TrimSpace(string(env)) != "KEY= MENTIONS_OFF=1" {
 		t.Fatalf("API key leaked into the CLI env: %s", env)
 	}
 
@@ -131,7 +131,7 @@ func TestProvidersAndCommitMessage(t *testing.T) {
 		t.Fatalf("codex: %v %+v", err, res)
 	}
 	cargs, _ := os.ReadFile(filepath.Join(dir, "codex.args"))
-	if !strings.Contains(string(cargs), "--sandbox read-only") || strings.Contains(string(cargs), " -m ") {
+	if !strings.Contains(string(cargs), "--ignore-user-config") || strings.Contains(string(cargs), " -m ") {
 		t.Fatalf("codex args: %s", cargs)
 	}
 }
