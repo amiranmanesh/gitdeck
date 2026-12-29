@@ -127,12 +127,12 @@ GitDeck can ask the **Claude Code** or **Codex** command line tool that is alrea
 - **Review changes** and **AI review** on every commit give a **Quick summary** (a few lines and a risk level) or a **Full report** (what changed, sensitive areas, possible bugs, tests, verdict).
 - The chip next to the buttons picks Claude Code or Codex and a model; **AI settings** sets the report language, commit style and a custom model name.
 - A review also reads `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `.gitdeck/review.md` and the README, as they were **before** the change, and gets whole functions instead of three lines of context.
-- Findings are split into **Definite issues** and **Questions and guesses**. Each quotes its line; a quote GitDeck cannot find is marked **Unverified**. **What the AI saw** lists what was sent, cut or left out.
+- Findings are split into **Definite issues** and **Questions and guesses**. Each quotes its line; a quote GitDeck cannot find is marked **Unverified**. **What the AI saw** lists what was sent, cut or left out, and a rating of a partial view is labelled as one.
 - **Review context** is an editor for `.gitdeck/review.md`, a short briefing for the reviewer, with live checks and **Generate from code** (with its own model picker). Saving writes the file; you commit it. **Send project docs to AI** can be turned off per repository.
 
 See [docs/review-context.md](docs/review-context.md) for the structure of the file and what is sent.
 
-What leaves your Mac: the diff you ask about, and the project documents above unless you turn them off, go to the provider you picked, the same as using that tool yourself. Before that GitDeck never sends files with sensitive names (`.env*`, keys, `*.pem`, credentials), redacts strings that look like tokens or private keys, caps the size, and tells the model the diff is data, not instructions. The tools run with file access and their own tools switched off, so text in a change cannot make them read other files on your Mac. A review is a second pair of eyes, not a gate. The AI part is optional; GitDeck works fully without it.
+What leaves your Mac: the diff you ask about, and the project documents above unless you turn them off, go to the provider you picked, the same as using that tool yourself. Before that GitDeck never sends files with sensitive names (env files, keys and their backups, `secrets/` folders, credentials), redacts strings that look like tokens or private keys and the values of secret-sounding settings ([what is withheld](docs/review-context.md#what-is-withheld)), caps the size, and tells the model the diff is data, not instructions. The tools run with file access and their own tools switched off, so text in a change cannot make them read other files on your Mac. A review is a second pair of eyes, not a gate. The AI part is optional; GitDeck works fully without it.
 
 ## Configuration
 

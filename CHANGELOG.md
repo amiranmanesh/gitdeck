@@ -6,15 +6,21 @@ All notable changes to GitDeck are listed here. The format follows [Keep a Chang
 
 ### Security
 - The AI tools can no longer read files from your Mac. Before this change, text in a diff could make Claude Code pull a file into the prompt through an `@path` mention, and Codex ran with read access to the whole disk and loaded your own MCP servers, hooks and plugins. Both now run with that switched off.
+- One rule now keeps secret files out of reviews, commit messages and **Generate from code**: env files under any name (`prod.env`, `config/app.env`), key files and their backups (`*.pem.bak`, `*.key.*`, `id_rsa*`, `*.p12`, `*.pfx`, `*.keystore`) and everything under `secrets/` or `.secrets/`.
+- Values that are not in quotes are redacted too (`PASSWORD=...`, `token: ...`, `Authorization: Bearer ...`), and the context file editor warns about the same patterns.
 
 ### Added
 - Reviews read `.gitdeck/review.md`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` and the README from the revision before the change.
 - Whole enclosing functions are sent instead of three lines of context, and code takes the size budget before tests and documentation.
 - Findings are split into **Definite issues** and **Questions and guesses**; each quoted line is checked and marked **Unverified** when it is not there.
-- A **What the AI saw** panel, and a warning next to the risk level when something was cut or left out.
+- A **What the AI saw** panel. When part of a change was cut or left out, the risk level says **partial view** with the number of files left out. A shortened README or rules file gets its own note instead.
 - **Review context**: view and edit `.gitdeck/review.md` with live checks, compare, reset to template, and **Generate from code** with its own model picker. Nothing is committed for you.
 - A per-repository switch, **Send project docs to AI**.
 
+### Fixed
+- Only the top-level `build/`, `dist/`, `vendor/`, `node_modules/` and `coverage/` folders are treated as generated, so a source file such as `scripts/build/release.sh` is reviewed.
+
+## [0.1.0] - 2026-12-29
 
 First public release.
 

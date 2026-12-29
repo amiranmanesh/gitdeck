@@ -14,12 +14,33 @@ A review that only sees the changed lines misses the point of the project. GitDe
 - All documents together stay under 24 KB (quick summary) or 32 KB (full report).
 - They are read **as they were before the change**, so a commit cannot rewrite the rules it is reviewed by. A document the change itself adds is sent marked **unverified**.
 - Code takes the size budget first, then tests, then documentation.
-- Secret-like values are redacted, and files with sensitive names are never sent.
-- The **What the AI saw** panel under each report lists every document and changed file: sent in full, cut or left out. When something is missing, the report says so next to the risk level.
+- Secret-like values are redacted, and files with sensitive names are never sent (see below).
+- The **What the AI saw** panel under each report lists every document and changed file: sent in full, cut or left out.
+- When part of the change is cut or left out, the report shows **partial view** next to the risk level, with the number of files left out, and a low rating is not shown in green.
+- A README or rules file shortened to fit is background, not part of the change. It gets its own note (for example "README.md trimmed to 6 KB") and does not make the view partial.
+
+## What is withheld
+
+The same rule covers reviews, commit messages and **Generate from code**.
+
+**Files whose content is never sent** (a review still lists their names and line counts):
+
+| Kind | Examples |
+|---|---|
+| Env files | `.env`, `.env.local`, `prod.env`, `docker.env`, `config/app.env`, any name ending in `env` |
+| Keys and key stores | `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.keystore`, `*.jks`, `id_rsa*`, also as `*.pem.bak` or `*.key.*` |
+| Folders | everything under `secrets/` or `.secrets/` |
+| Credential files | `secrets.*`, `credentials*`, `.npmrc`, `.netrc`, `.pgpass`, `.htpasswd`, `tokens.json` |
+
+Env templates such as `.env.example` are sent, and so are public keys (`id_rsa.pub`). The rule goes by the name, so it also holds back harmless files that match it, such as `cache.key.ts` or source code inside a `secrets/` folder.
+
+**Values inside the text that is sent** are replaced by `[REDACTED]`: private key blocks, well-known token shapes, passwords inside URLs, `Authorization: Bearer ...`, and `KEY=value` or `KEY: value` where the key name contains `PASSWORD`, `PASSWD`, `SECRET`, `TOKEN`, `API_KEY`, `PRIVATE_KEY` or `ACCESS_KEY`, with or without quotes. References such as `${DB_PASSWORD}` stay. This works on patterns, so a secret under an unrelated name can get through: keep secrets out of the repository.
+
+**Left out as generated:** the top-level folders `build/`, `dist/`, `vendor/`, `node_modules/` and `coverage/`, lockfiles, minified files, `.map`, `.snap`, `.svg` and generated Go files. A folder of the same name deeper in the tree, such as `scripts/build/`, is read as source.
 
 ## Findings are checked
 
-Reports split findings into **Definite issues** and **Questions and guesses**, and ask the model to quote the line each one is about. GitDeck looks for that line in the change or in the file. A finding whose quote is not there, or has no quote, is marked **Unverified**. A found quote proves the line exists, not that the model is right about it.
+Reports split findings into **Definite issues** and **Questions and guesses**, and ask the model to quote the line each one is about. GitDeck looks for that line in the change or in the file. A finding whose quote is not there, or has no quote, is marked **Unverified**. A quote of several lines counts only when those lines follow each other in the same order. A found quote proves the line exists, not that the model is right about it.
 
 ## The context file
 
@@ -69,7 +90,7 @@ date: 2026-01-31
 - **Real paths**: paths in backticks must exist in the repository.
 - **No secrets**: the file is committed and sent to the AI provider.
 
-The editor checks these as you type and warns about: missing front matter or a front matter field, a missing or empty section, a file that is too long, a path that does not exist, and secret-like strings. Warnings never block saving. A bare file name (`handlers.go`) is accepted when a file of that name exists; a partial path (`server/handlers.go`) is reported. Globs such as `web/**/*.tsx` are accepted when something matches.
+The editor checks these as you type and warns about: missing front matter or a front matter field, a missing or empty section, a file that is too long, a path that does not exist, and secret-like strings (the same patterns that are redacted). Warnings never block saving. A bare file name (`handlers.go`) is accepted when a file of that name exists; a partial path (`server/handlers.go`) is reported. Globs such as `web/**/*.tsx` are accepted when something matches.
 
 ## Generate from code
 
