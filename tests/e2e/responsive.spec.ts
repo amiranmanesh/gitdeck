@@ -121,7 +121,7 @@ test("sidebar lists repos with branch, ahead and dirty badges", async ({ page },
   const sb = page.getByRole("complementary", { name: "Repositories" });
   await expect(sb).toBeVisible();
   await expect(sb.getByRole("button", { name: /^alpha main/ })).toContainText("↑2");
-  await expect(sb.getByRole("button", { name: /gamma/ })).toContainText("merge");
+  await expect(sb.getByRole("button", { name: /nested\/deep\/gamma/ })).toContainText("merge");
   await expect(sb.getByText("skipme")).toHaveCount(0);
   await expectControlsOnScreen(page);
   if (isTouch(info)) await expectTapTargets(page, ".sidebar", 32);

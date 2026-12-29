@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"unicode"
 )
 
 // DefaultPort is deliberately uncommon.
@@ -28,6 +29,7 @@ type Config struct {
 	Token      string      `json:"token"` // login secret, always generated
 	Workspaces []Workspace `json:"workspaces"`
 	AI         AISettings  `json:"ai"`
+	Layout     Layout      `json:"layout"`
 
 	mu   sync.Mutex
 	path string
@@ -107,6 +109,157 @@ func (c *Config) saveLocked() error {
 	return os.Rename(tmp, c.path)
 }
 
+// LabelColors are the colors a repository label can have.
+var LabelColors = []string{"red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "gray"}
+
+// MaxLabelRunes bounds the custom label text.
+const MaxLabelRunes = 24
+
+// RepoPref is what the owner decided about one repository in the sidebar.
+type RepoPref struct {
+	Hidden bool   `json:"hidden,omitempty"`
+	Label  string `json:"label,omitempty"`
+	Color  string `json:"color,omitempty"`
+}
+
+// Layout holds sidebar presentation choices. Repositories are keyed by their
+// registry id, folders by workspace id; nothing here is a path.
+type Layout struct {
+	Repos     map[string]RepoPref `json:"repos,omitempty"`
+	Order     map[string][]string `json:"order,omitempty"`     // workspace id -> repository ids, first = most important
+	Collapsed map[string]bool     `json:"collapsed,omitempty"` // workspace id -> list is folded
+}
+
+func (l Layout) clone() Layout {
+	o := Layout{}
+	if len(l.Repos) > 0 {
+		o.Repos = make(map[string]RepoPref, len(l.Repos))
+		for k, v := range l.Repos {
+			o.Repos[k] = v
+		}
+	}
+	if len(l.Order) > 0 {
+		o.Order = make(map[string][]string, len(l.Order))
+		for k, v := range l.Order {
+			o.Order[k] = append([]string(nil), v...)
+		}
+	}
+	if len(l.Collapsed) > 0 {
+		o.Collapsed = make(map[string]bool, len(l.Collapsed))
+		for k, v := range l.Collapsed {
+			o.Collapsed[k] = v
+		}
+	}
+	return o
+}
+
+// LayoutSnapshot returns a copy of the sidebar layout.
+func (c *Config) LayoutSnapshot() Layout {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.Layout.clone()
+}
+
+// ValidColor reports whether name is one of LabelColors.
+func ValidColor(name string) bool {
+	for _, c := range LabelColors {
+		if c == name {
+			return true
+		}
+	}
+	return false
+}
+
+// CleanLabel trims the text, drops control characters and cuts it to MaxLabelRunes.
+func CleanLabel(s string) string {
+	out := make([]rune, 0, len(s))
+	space := false
+	for _, r := range s {
+		if unicode.IsControl(r) || unicode.IsSpace(r) {
+			space = len(out) > 0
+			continue
+		}
+		if space {
+			out = append(out, ' ')
+			space = false
+		}
+		out = append(out, r)
+		if len(out) >= MaxLabelRunes {
+			break
+		}
+	}
+	return string(out)
+}
+
+// SetRepoPref changes the sidebar preferences of one repository. Nil fields are left alone.
+func (c *Config) SetRepoPref(id string, hidden *bool, label, color *string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	p := c.Layout.Repos[id]
+	if hidden != nil {
+		p.Hidden = *hidden
+	}
+	if label != nil {
+		p.Label = CleanLabel(*label)
+	}
+	if color != nil {
+		p.Color = *color
+	}
+	if p.Label == "" && color == nil {
+		p.Color = ""
+	}
+	if p.Label != "" && p.Color == "" {
+		p.Color = "blue"
+	}
+	if c.Layout.Repos == nil {
+		c.Layout.Repos = map[string]RepoPref{}
+	}
+	if p == (RepoPref{}) {
+		delete(c.Layout.Repos, id)
+	} else {
+		c.Layout.Repos[id] = p
+	}
+	return c.saveLocked()
+}
+
+// SetOrder stores the repository order of one workspace (ids may repeat only once).
+func (c *Config) SetOrder(ws string, ids []string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	seen := map[string]bool{}
+	clean := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			clean = append(clean, id)
+		}
+	}
+	if c.Layout.Order == nil {
+		c.Layout.Order = map[string][]string{}
+	}
+	if len(clean) == 0 {
+		delete(c.Layout.Order, ws)
+	} else {
+		c.Layout.Order[ws] = clean
+	}
+	return c.saveLocked()
+}
+
+// SetCollapsed folds or unfolds the repository list of a workspace.
+func (c *Config) SetCollapsed(ws string, on bool) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.Layout.Collapsed == nil {
+		c.Layout.Collapsed = map[string]bool{}
+	}
+	if on {
+		c.Layout.Collapsed[ws] = true
+	} else {
+		delete(c.Layout.Collapsed, ws)
+	}
+	return c.saveLocked()
+}
+
 // Snapshot returns a copy of the workspace list.
 func (c *Config) Snapshot() []Workspace {
 	c.mu.Lock()
@@ -135,6 +288,8 @@ func (c *Config) RemoveWorkspace(id string) (bool, error) {
 	for i, w := range c.Workspaces {
 		if w.ID == id {
 			c.Workspaces = append(c.Workspaces[:i], c.Workspaces[i+1:]...)
+			delete(c.Layout.Order, id)
+			delete(c.Layout.Collapsed, id)
 			return true, c.saveLocked()
 		}
 	}

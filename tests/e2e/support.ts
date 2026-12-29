@@ -51,6 +51,33 @@ export async function freshRepo(tag: string): Promise<RepoInfo> {
   return { ...found, path: dir };
 }
 
+/** A throwaway folder that holds several repos (for the sidebar: hide, order, labels, fold). */
+export async function freshWorkspace(tag: string, names: string[]): Promise<{ wsId: string; label: string; repos: Record<string, RepoInfo> }> {
+  mkdirSync("/tmp/gitdeck-e2e/mut", { recursive: true });
+  const ws = mkdtempSync(`/tmp/gitdeck-e2e/mut/${tag}-`);
+  for (const n of names) {
+    const dir = join(ws, n);
+    mkdirSync(dir);
+    git(dir, "init", "-q", "-b", "main");
+    writeFileSync(join(dir, "README.md"), `# ${n}\n`);
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", `Start ${n}`);
+  }
+  const r = await fetch(`${BASE}/api/workspaces`, { method: "POST", headers: H, body: JSON.stringify({ path: ws }) });
+  if (!r.ok) throw new Error(await r.text());
+  const real = realpathSync(ws);
+  const out: Record<string, RepoInfo> = {};
+  let wsId = "";
+  for (let i = 0; i < 50 && Object.keys(out).length < names.length; i++) {
+    const st = await (await fetch(`${BASE}/api/state`)).json();
+    wsId = (st.workspaces as { id: string; path: string }[]).find((w) => w.path === real)?.id ?? "";
+    for (const x of st.repos as RepoInfo[]) if (wsId && (x as any).ws === wsId) out[x.name] = x;
+    if (Object.keys(out).length < names.length) await new Promise((r) => setTimeout(r, 100));
+  }
+  if (Object.keys(out).length < names.length) throw new Error("fresh workspace repos not discovered");
+  return { wsId, label: real.split("/").slice(-2).join("/"), repos: out };
+}
+
 /** Unregister the throwaway workspaces so later specs see only the fixture repos. */
 export async function dropFreshWorkspaces() {
   const st = await (await fetch(`${BASE}/api/state`)).json();

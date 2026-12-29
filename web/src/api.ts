@@ -1,4 +1,4 @@
-import type { AiInfo, AiRequest, AiResult, AiSettings, CommitInfo, FileDiff, FsResp, GraphPage, Op, Refs, StateResp, Status } from "./types";
+import type { AiInfo, AiRequest, AiResult, AiSettings, CommitInfo, FileDiff, FsResp, GraphPage, Layout, Op, Refs, StateResp, Status } from "./types";
 
 export class ApiError extends Error {
   code: string;
@@ -59,6 +59,8 @@ export const api = {
   addWorkspace: (path: string) => req<{ added: boolean }>("POST", "/api/workspaces", { path }),
   removeWorkspace: (id: string) => req<{ ok: boolean }>("DELETE", `/api/workspaces/${id}`),
   rescan: () => req<{ ok: boolean }>("POST", "/api/rescan"),
+  repoPref: (id: string, p: { hidden?: boolean; label?: string; color?: string }) => req<{ layout: Layout }>("PUT", `/api/layout/repos/${id}`, p),
+  wsLayout: (id: string, p: { collapsed?: boolean; order?: string[] }) => req<{ layout: Layout }>("PUT", `/api/layout/workspaces/${id}`, p),
   fs: (path?: string, hidden = false) => req<FsResp>("GET", `/api/fs?${q({ path, hidden: hidden ? 1 : undefined })}`),
   status: (id: string) => req<Status>("GET", `/api/repos/${id}/status`),
   graph: (id: string, offset: number, limit: number, wip?: boolean, order?: string) =>

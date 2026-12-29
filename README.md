@@ -62,12 +62,15 @@ The icon (a trunk, a feature branch that forks and merges back, and an amber HEA
 ## Using it
 
 - **Add a folder**: the `+` in the sidebar (browser: type or browse a path; app: native picker). gitdeck scans it recursively and skips `node_modules`, `vendor`, `.build` and similar. Remove a folder with its `x`; files on disk are never touched.
+- **Keep a busy folder tidy**: each folder in the sidebar can be folded with its chevron (`Collapse all` / `Expand all` for many folders). In a repo's `...` menu (or right-click) you can **hide** it from the list (the eye button on the folder header shows or hides the hidden ones, and `Cmd+K` still finds them), **move** it to the top, up or down (also drag and drop, or `Alt+Up` / `Alt+Down` on a focused repo), and give it a **colored label** with your own text (up to 24 characters, 9 colors). All of this is stored in `config.json` under `layout` and syncs to every open window.
 - **Switch fast**: `Cmd+K` (or `Ctrl+K`) opens the switcher with fuzzy search over name, path and branch.
 - **Graph**: lanes, merge curves, labels for branches, remotes, tags and HEAD, and an "Uncommitted changes" row on top. Click a commit for its files and diff. Right-click or the `...` button for checkout, branch, cherry-pick, revert, reset (soft, mixed, hard) and more.
 - **Changes**: staged, unstaged and untracked files with diffs. Stage or unstage per file or per block, commit, amend. Discard asks first.
 - **Branches**: create, checkout, rename, delete, merge (fast-forward or merge commit), rebase, stash, tags. Fetch, pull and push have a remote picker. A merge or rebase in progress shows Continue and Abort.
 - Anything destructive (hard reset, force push, branch delete, discard) needs an explicit confirmation.
 - The page refreshes by itself when files or refs change, also for changes made in a terminal.
+
+![Sidebar with folders, labels and reordering](docs/screenshots/sidebar-manage-1440.png)
 
 ## AI: commit messages and change reports
 
@@ -110,6 +113,7 @@ Limits: answers are one piece (no streaming), speed and cost depend on the provi
 | `port` | `47823` | Port. Also `--port` or `GITDECK_PORT` (app). |
 | `token` | generated | Login secret for non-local access. Print with `build/gitdeckd token`. |
 | `workspaces` | `[]` | Root folders. Managed from the UI. |
+| `layout` | `{}` | Per-repo hidden flag, label and color, per-folder order and folded state. Managed from the UI (`PUT /api/layout/repos/{id}`, `PUT /api/layout/workspaces/{id}`). |
 | `ai` | `{}` | Provider, model, report language and commit style (set in AI settings). `claudePath` and `codexPath` here point to a CLI in an unusual place. |
 
 ### Reaching it from another device

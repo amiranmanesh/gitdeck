@@ -1,6 +1,6 @@
 import { computed, signal } from "@preact/signals";
 import { api, ApiError, setAuthLostHandler } from "./api";
-import type { Op, RepoView, Summary, Workspace } from "./types";
+import type { LabelColor, Layout, Op, RepoView, Summary, Workspace } from "./types";
 
 export type Tab = "graph" | "changes" | "branches";
 export type FileKind = "staged" | "unstaged" | "untracked" | "conflict";
@@ -9,6 +9,8 @@ export const session = signal<{ authRequired: boolean; authed: boolean; version:
 export const workspaces = signal<Workspace[]>([]);
 export const repos = signal<RepoView[]>([]);
 export const scanning = signal(false);
+export const layout = signal<Layout>({});
+export const labelColors = signal<LabelColor[]>(["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "gray"]);
 export const loaded = signal(false);
 export const connection = signal<"ok" | "down">("ok");
 
@@ -103,6 +105,8 @@ export async function loadState() {
     workspaces.value = s.workspaces;
     repos.value = s.repos;
     scanning.value = s.scanning;
+    layout.value = s.layout ?? {};
+    if (s.labelColors?.length) labelColors.value = s.labelColors;
     loaded.value = true;
     connection.value = "ok";
     const known = (id: string) => s.repos.some((r) => r.id === id);
@@ -114,7 +118,8 @@ export async function loadState() {
       } catch {
         /* ignore */
       }
-      const pick = [hash.id, last].find((id) => id && known(id)) ?? s.repos[0]?.id ?? "";
+      const shown = s.repos.find((r) => !s.layout?.repos?.[r.id]?.hidden);
+      const pick = [hash.id, last].find((id) => id && known(id)) ?? shown?.id ?? s.repos[0]?.id ?? "";
       if (pick) selectRepo(pick, hash.id === pick ? hash.tab : undefined);
       else {
         currentId.value = "";

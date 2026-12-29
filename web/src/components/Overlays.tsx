@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { connection, current, dismissToast, repos, scanning, selectRepo, switcherOpen, toasts, workspaces } from "../store";
 import { closeMenu, dialog, folderPicker, menu } from "../ui";
@@ -6,7 +6,8 @@ import type { FormValues } from "../ui";
 import type { FsResp } from "../types";
 import { fuzzy } from "../util";
 import { Icon } from "./Icon";
-import { RepoBadges } from "./Sidebar";
+import { prefOf } from "../layout";
+import { LabelChip, RepoBadges } from "./Sidebar";
 
 // ---- form / confirm dialog ---------------------------------------------------
 
@@ -22,7 +23,8 @@ function DialogBody() {
   const [vals, setVals] = useState<FormValues>(() => Object.fromEntries((spec.fields ?? []).map((f) => [f.name, f.value ?? (f.type === "checkbox" ? false : "")])));
   const first = useRef<HTMLElement>(null);
 
-  useEffect(() => {
+  // layout effect: the dialog must own the keyboard before the first key can arrive
+  useLayoutEffect(() => {
     first.current?.focus();
   }, []);
 
@@ -53,6 +55,26 @@ function DialogBody() {
         {(spec.fields ?? []).map((f, i) => {
           const common = { id: "f-" + f.name, name: f.name };
           const ref = i === 0 ? (first as any) : undefined;
+          if (f.type === "swatch")
+            return (
+              <div class="field" key={f.name} role="radiogroup" aria-label={f.label}>
+                <span class="flabel">{f.label}</span>
+                <div class="swatches">
+                  {f.options?.map((o) => (
+                    <button
+                      type="button"
+                      key={o.value}
+                      role="radio"
+                      aria-checked={vals[f.name] === o.value}
+                      aria-label={o.label}
+                      title={o.label}
+                      class={"swatch lc-" + o.value + (vals[f.name] === o.value ? " on" : "")}
+                      onClick={() => setVals({ ...vals, [f.name]: o.value })}
+                    />
+                  ))}
+                </div>
+              </div>
+            );
           return (
             <label class={"field" + (f.type === "checkbox" ? " check" : "")} key={f.name}>
               {f.type !== "checkbox" && <span class="flabel">{f.label}</span>}
@@ -98,7 +120,7 @@ export function MenuLayer() {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x: 0, y: 0 });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!m) return;
     const el = ref.current;
     const w = el?.offsetWidth ?? 220;
@@ -186,7 +208,7 @@ export function Switcher() {
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (open) {
       setQ("");
       setIdx(0);
@@ -257,7 +279,11 @@ export function Switcher() {
           {results.map((r, i) => (
             <button key={r.id} data-idx={i} role="option" aria-selected={i === idx} class={"swrow" + (i === idx ? " on" : "")} onMouseMove={() => setIdx(i)} onClick={() => pick(i)}>
               <span class="swname">
-                <strong>{r.name}</strong>
+                <span class="swline">
+                  <strong>{r.name}</strong>
+                  <LabelChip id={r.id} />
+                  {prefOf(r.id).hidden && <span class="dim swhidden">hidden</span>}
+                </span>
                 {r.rel !== "." && r.rel !== r.name && <span class="dim">{r.rel.slice(0, r.rel.length - r.name.length)}</span>}
               </span>
               <RepoBadges r={r} />

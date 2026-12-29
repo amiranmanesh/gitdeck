@@ -30,11 +30,28 @@ export interface Workspace {
   missing?: boolean;
 }
 
+export type LabelColor = "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink" | "gray";
+
+export interface RepoPref {
+  hidden?: boolean;
+  label?: string;
+  color?: LabelColor;
+}
+
+/** Sidebar choices saved by the daemon: keyed by repo id / workspace id, never by path. */
+export interface Layout {
+  repos?: Record<string, RepoPref>;
+  order?: Record<string, string[]>;
+  collapsed?: Record<string, boolean>;
+}
+
 export interface StateResp {
   version: string;
   workspaces: Workspace[];
   repos: RepoView[];
   scanning: boolean;
+  layout?: Layout;
+  labelColors?: LabelColor[];
 }
 
 export interface Entry {

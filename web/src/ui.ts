@@ -3,7 +3,7 @@ import { signal } from "@preact/signals";
 export interface Field {
   name: string;
   label: string;
-  type?: "text" | "textarea" | "select" | "checkbox";
+  type?: "text" | "textarea" | "select" | "checkbox" | "swatch";
   value?: string | boolean;
   options?: { value: string; label: string }[];
   placeholder?: string;

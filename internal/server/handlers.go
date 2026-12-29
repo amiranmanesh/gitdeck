@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gitdeck/internal/config"
 	"gitdeck/internal/gitx"
@@ -30,6 +32,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/workspaces", s.handleAddWorkspace)
 	mux.HandleFunc("DELETE /api/workspaces/{id}", s.handleRemoveWorkspace)
 	mux.HandleFunc("POST /api/rescan", s.handleRescan)
+	mux.HandleFunc("PUT /api/layout/repos/{id}", s.handleRepoPref)
+	mux.HandleFunc("PUT /api/layout/workspaces/{id}", s.handleWorkspaceLayout)
 	mux.HandleFunc("GET /api/fs", s.handleFS)
 
 	mux.HandleFunc("GET /api/repos/{id}/status", s.repo(s.handleStatus))
@@ -88,6 +92,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"version": s.version, "workspaces": views, "repos": repos, "scanning": s.reg.Scanning(),
+		"layout": s.cfg.LayoutSnapshot(), "labelColors": config.LabelColors,
 	})
 }
 
@@ -370,4 +375,82 @@ func (s *Server) handleOp(w http.ResponseWriter, r *http.Request, e *RepoEntry) 
 // afterWrite refreshes the summary right away instead of waiting for the file watcher.
 func (s *Server) afterWrite(e *RepoEntry) {
 	go s.refreshOne(e, true)
+}
+
+// handleRepoPref hides, unhides or labels one repository in the sidebar.
+// Nothing on disk is touched; the choice only lives in gitdeck's config.
+func (s *Server) handleRepoPref(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Hidden *bool   `json:"hidden"`
+		Label  *string `json:"label"`
+		Color  *string `json:"color"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	id := r.PathValue("id")
+	if s.reg.Get(id) == nil {
+		writeErr(w, http.StatusNotFound, "no_repo", "this repository is not in a workspace any more")
+		return
+	}
+	if body.Color != nil && *body.Color != "" && !config.ValidColor(*body.Color) {
+		writeErr(w, http.StatusBadRequest, "bad_color", "pick one of: "+strings.Join(config.LabelColors, ", "))
+		return
+	}
+	if body.Label != nil && utf8.RuneCountInString(strings.TrimSpace(*body.Label)) > config.MaxLabelRunes*4 {
+		writeErr(w, http.StatusBadRequest, "bad_label", fmt.Sprintf("keep the label under %d characters", config.MaxLabelRunes))
+		return
+	}
+	if err := s.cfg.SetRepoPref(id, body.Hidden, body.Label, body.Color); err != nil {
+		writeErr(w, http.StatusInternalServerError, "save_failed", "could not save the layout: "+err.Error())
+		return
+	}
+	s.hub.broadcast(event{T: "repos"}, "")
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "layout": s.cfg.LayoutSnapshot()})
+}
+
+// handleWorkspaceLayout folds a folder's repository list or stores its order.
+func (s *Server) handleWorkspaceLayout(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Collapsed *bool    `json:"collapsed"`
+		Order     []string `json:"order"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	ws := r.PathValue("id")
+	known := false
+	for _, x := range s.cfg.Snapshot() {
+		if x.ID == ws {
+			known = true
+		}
+	}
+	if !known {
+		writeErr(w, http.StatusNotFound, "no_workspace", "that workspace is not in the list")
+		return
+	}
+	if len(body.Order) > 5000 {
+		writeErr(w, http.StatusBadRequest, "bad_order", "too many repositories in the order list")
+		return
+	}
+	if body.Collapsed != nil {
+		if err := s.cfg.SetCollapsed(ws, *body.Collapsed); err != nil {
+			writeErr(w, http.StatusInternalServerError, "save_failed", "could not save the layout: "+err.Error())
+			return
+		}
+	}
+	if body.Order != nil {
+		ids := make([]string, 0, len(body.Order))
+		for _, id := range body.Order {
+			if e := s.reg.Get(id); e != nil && e.WS == ws {
+				ids = append(ids, id)
+			}
+		}
+		if err := s.cfg.SetOrder(ws, ids); err != nil {
+			writeErr(w, http.StatusInternalServerError, "save_failed", "could not save the layout: "+err.Error())
+			return
+		}
+	}
+	s.hub.broadcast(event{T: "repos"}, "")
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "layout": s.cfg.LayoutSnapshot()})
 }
