@@ -66,11 +66,14 @@ The icon (a trunk, a feature branch that forks and merges back, and an amber HEA
 - **Switch fast**: `Cmd+K` (or `Ctrl+K`) opens the switcher with fuzzy search over name, path and branch.
 - **Graph**: lanes, merge curves, labels for branches, remotes, tags and HEAD, and an "Uncommitted changes" row on top. Click a commit for its files and diff. Right-click or the `...` button for checkout, branch, cherry-pick, revert, reset (soft, mixed, hard) and more.
 - **Changes**: staged, unstaged and untracked files with diffs. Stage or unstage per file or per block, commit, amend. Discard asks first.
+- **Syntax colors in diffs**: in Changes and in a commit's "File changes", gitdeck works out the language of each file from its name (`Dockerfile`, `go.mod`, `.gitignore`...), its extension, a shebang (`#!/usr/bin/env python3`) or the content, and colors the diff with it. About 30 languages are covered: JavaScript, TypeScript, Go, Python, Rust, Java, Kotlin, Swift, C/C++, C#, PHP, Ruby, Shell, SQL, HTML, XML, CSS, SCSS, JSON, YAML, TOML, Markdown, Dockerfile, Makefile, Terraform and more. A small chip with the language name sits in the file header; click it to turn colors off or on (the choice is remembered in this browser). Unknown file types stay plain. Highlighting runs in the page, without network access or extra dependencies.
 - **Branches**: create, checkout, rename, delete, merge (fast-forward or merge commit), rebase, stash, tags. Fetch, pull and push have a remote picker. A merge or rebase in progress shows Continue and Abort.
 - Anything destructive (hard reset, force push, branch delete, discard) needs an explicit confirmation.
 - The page refreshes by itself when files or refs change, also for changes made in a terminal.
 
 ![Sidebar with folders, labels and reordering](docs/screenshots/sidebar-manage-1440.png)
+
+![Syntax-colored diff with the language chip](docs/screenshots/syntax-diff-1440.png)
 
 ## AI: commit messages and change reports
 
@@ -132,6 +135,7 @@ Set `"bind": "0.0.0.0"` (or a specific LAN address) and restart. gitdeck then re
 
 ```sh
 make test-go      # go test -race ./... on temporary repositories
+(cd tests && npm run test:unit)   # syntax highlighter unit tests (node:test)
 make test-e2e     # Playwright at 360x780, 390x844, 768x1024, 1024x768, 1280x800 and 1440x900
 make test         # vet + both
 ```

@@ -1,8 +1,10 @@
-import { useState } from "preact/hooks";
+import { signal } from "@preact/signals";
+import { useMemo, useState } from "preact/hooks";
 import * as A from "../actions";
 import { api } from "../api";
 import { useResource } from "../hooks";
 import { commitFile, currentId, detailOpen, runOp, selectedCommit, selectedFile, tab, type FileKind } from "../store";
+import { detectLang, highlightHunk, type Tok } from "../syntax";
 import type { FileDiff, Hunk } from "../types";
 import { confirm } from "../ui";
 import { copyText, fullDate, plural, splitPath } from "../util";
@@ -10,6 +12,26 @@ import { AiReview } from "./Ai";
 import { Icon } from "./Icon";
 
 const LINE_CAP = 3000;
+
+/** Syntax coloring in diffs; one switch for all files, remembered between sessions. */
+const syntaxOn = signal(readSyntax());
+function readSyntax(): boolean {
+  try {
+    return localStorage.getItem("gitdeck.syntax") !== "off";
+  } catch {
+    return true;
+  }
+}
+function toggleSyntax() {
+  syntaxOn.value = !syntaxOn.value;
+  try {
+    localStorage.setItem("gitdeck.syntax", syntaxOn.value ? "on" : "off");
+  } catch {
+    /* private mode: the switch just will not persist */
+  }
+}
+
+const renderToks = (toks: Tok[]) => toks.map(([c, t], i) => (c ? <span key={i} class={"t-" + c}>{t}</span> : t));
 
 export type DiffSource = { t: "work"; kind: FileKind; path: string } | { t: "commit"; hash: string; path: string; old?: string };
 
@@ -23,7 +45,7 @@ function PathLabel({ path }: { path: string }) {
   );
 }
 
-function HunkView({ h, idx, src, path, limit }: { h: Hunk; idx: number; src: DiffSource; path: string; limit: number }) {
+function HunkView({ h, idx, src, path, limit, lang }: { h: Hunk; idx: number; src: DiffSource; path: string; limit: number; lang: string | null }) {
   let o = h.oldStart;
   let n = h.newStart;
   const canAct = src.t === "work" && (src.kind === "staged" || src.kind === "unstaged");
@@ -36,6 +58,7 @@ function HunkView({ h, idx, src, path, limit }: { h: Hunk; idx: number; src: Dif
     } else await runOp({ op, path, hunk: idx, hunkHeader: h.header }, op === "stage-hunk" ? "Block staged" : "Block unstaged");
   };
   const shown = h.lines.slice(0, limit);
+  const colors = useMemo(() => (lang ? highlightHunk(h, lang, shown.length) : null), [h, lang, shown.length]);
   return (
     <div class="hunk">
       <div class="hhead">
@@ -82,7 +105,7 @@ function HunkView({ h, idx, src, path, limit }: { h: Hunk; idx: number; src: Dif
             <div key={i} class={"dl " + cls}>
               <span class="ln">{a}</span>
               <span class="ln">{b}</span>
-              <span class="lt">{m === "\\" ? ln : ln.slice(1) || " "}</span>
+              <span class="lt">{m === "\\" ? ln : colors?.[i]?.length ? renderToks(colors[i]!) : ln.slice(1) || " "}</span>
             </div>
           );
         })}
@@ -98,6 +121,9 @@ export function DiffView({ src, onBack }: { src: DiffSource; onBack?: () => void
   const res = useResource<FileDiff>(() => (src.t === "work" ? api.workDiff(id, src.kind, src.path) : api.commitDiff(id, src.hash, src.path, src.old)), [id, src.t, ...key], src.t === "work");
   const d = res.data;
   const path = src.path;
+  const sample = useMemo(() => (d && !d.binary ? d.hunks.slice(0, 3).flatMap((h) => h.lines.filter((l) => l[0] !== "-").map((l) => l.slice(1))).slice(0, 80) : []), [d]);
+  const detected = useMemo(() => (d && !d.binary && !d.raw ? detectLang(path, sample) : null), [d, path, sample]);
+  const lang = detected && syntaxOn.value ? detected.id : null;
   let budget = limit;
   const total = d ? d.hunks.reduce((a, h) => a + h.lines.length, 0) : 0;
 
@@ -110,6 +136,11 @@ export function DiffView({ src, onBack }: { src: DiffSource; onBack?: () => void
           </button>
         )}
         <PathLabel path={path} />
+        {detected && (
+          <button class="langchip" aria-pressed={syntaxOn.value} title={syntaxOn.value ? "Syntax colors on. Click to turn off." : "Syntax colors off. Click to turn on."} onClick={toggleSyntax}>
+            {detected.name}
+          </button>
+        )}
         {src.t === "work" && src.kind === "conflict" && (
           <span class="dact">
             <button class="btn sm" onClick={() => runOp({ op: "resolve-ours", path }, "Kept your version and staged it")}>
@@ -146,7 +177,7 @@ export function DiffView({ src, onBack }: { src: DiffSource; onBack?: () => void
             if (budget <= 0) return null;
             const lim = budget;
             budget -= h.lines.length;
-            return <HunkView key={h.header + i} h={h} idx={i} src={src} path={path} limit={lim} />;
+            return <HunkView key={h.header + i} h={h} idx={i} src={src} path={path} limit={lim} lang={lang} />;
           })}
         {total > limit && (
           <div class="pad">

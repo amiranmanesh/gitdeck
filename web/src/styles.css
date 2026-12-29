@@ -2348,3 +2348,94 @@ kbd {
     height: 36px;
   }
 }
+
+/* ---- syntax colors in diffs ------------------------------------------------------- */
+
+:root {
+  --syn-kw: #c4a7ff;
+  --syn-str: #9ed67d;
+  --syn-cm: #7a8ea5;
+  --syn-num: #f4a261;
+  --syn-fn: #7cb7ff;
+  --syn-ty: #4fd1c5;
+  --syn-lit: #ff8fa3;
+  --syn-prop: #e8c882;
+  --syn-var: #ff9ec7;
+  --syn-meta: #d4a373;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --syn-kw: #6f42c1;
+    --syn-str: #1a7f37;
+    --syn-cm: #637588;
+    --syn-num: #b35900;
+    --syn-fn: #0b62d0;
+    --syn-ty: #0f766e;
+    --syn-lit: #c2255c;
+    --syn-prop: #8a5a00;
+    --syn-var: #b8277a;
+    --syn-meta: #8a5a00;
+  }
+}
+.t-kw {
+  color: var(--syn-kw);
+}
+.t-str {
+  color: var(--syn-str);
+}
+.t-cm {
+  color: var(--syn-cm);
+  font-style: italic;
+}
+.t-num {
+  color: var(--syn-num);
+}
+.t-fn {
+  color: var(--syn-fn);
+}
+.t-ty {
+  color: var(--syn-ty);
+}
+.t-lit,
+.t-tag {
+  color: var(--syn-lit);
+}
+.t-prop,
+.t-attr {
+  color: var(--syn-prop);
+}
+.t-var {
+  color: var(--syn-var);
+}
+.t-meta {
+  color: var(--syn-meta);
+}
+.langchip {
+  margin-left: auto;
+  min-height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: 600 11px/1 var(--sans);
+  cursor: pointer;
+}
+.langchip[aria-pressed="true"] {
+  color: var(--syn-kw);
+  border-color: color-mix(in srgb, var(--syn-kw) 45%, var(--line2));
+  background: color-mix(in srgb, var(--syn-kw) 10%, transparent);
+}
+.langchip:hover {
+  border-color: var(--muted);
+}
+.langchip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (pointer: coarse), (max-width: 639px) {
+  .langchip {
+    min-height: 32px;
+    padding: 0 12px;
+  }
+}
