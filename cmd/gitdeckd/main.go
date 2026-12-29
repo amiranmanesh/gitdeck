@@ -1,0 +1,192 @@
+// Command gitdeckd is the gitdeck daemon: it serves the web UI and the
+// git API on a local port so the panel works with or without the Mac app.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"runtime/debug"
+	"strconv"
+	"syscall"
+	"time"
+
+	"gitdeck/internal/config"
+	"gitdeck/internal/server"
+	"gitdeck/web"
+)
+
+var version = "dev"
+
+func main() {
+	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
+	log.SetPrefix("gitdeckd: ")
+
+	cmd := "serve"
+	args := os.Args[1:]
+	if len(args) > 0 && len(args[0]) > 0 && args[0][0] != '-' {
+		cmd, args = args[0], args[1:]
+	}
+	switch cmd {
+	case "serve":
+		os.Exit(serve(args))
+	case "token":
+		os.Exit(token(args))
+	case "version":
+		fmt.Println("gitdeckd", version)
+	case "help":
+		usage()
+	default:
+		fmt.Fprintf(os.Stderr, "unknown command %q\n\n", cmd)
+		usage()
+		os.Exit(2)
+	}
+}
+
+func usage() {
+	fmt.Print(`gitdeckd - gitdeck daemon
+
+Usage:
+  gitdeckd [serve] [--home DIR] [--bind ADDR] [--port N]
+  gitdeckd token  [--home DIR]     print the access token (needed when bound beyond localhost)
+  gitdeckd version
+
+Config lives in $GITDECK_HOME or ~/Library/Application Support/gitdeck/config.json.
+`)
+}
+
+func loadConfig(fs *flag.FlagSet, args []string) (*config.Config, string, error) {
+	home := fs.String("home", "", "data directory (default $GITDECK_HOME or ~/Library/Application Support/gitdeck)")
+	bind := fs.String("bind", "", "address to listen on (overrides config; non-loopback requires the token)")
+	port := fs.Int("port", 0, "port to listen on (overrides config)")
+	if err := fs.Parse(args); err != nil {
+		return nil, "", err
+	}
+	h := *home
+	if h == "" {
+		var err error
+		if h, err = config.Home(); err != nil {
+			return nil, "", err
+		}
+	}
+	cfg, err := config.Load(h)
+	if err != nil {
+		return nil, "", err
+	}
+	if *bind != "" {
+		cfg.Bind = *bind
+	}
+	if *port != 0 {
+		cfg.Port = *port
+	}
+	return cfg, h, nil
+}
+
+func token(args []string) int {
+	fs := flag.NewFlagSet("token", flag.ContinueOnError)
+	cfg, _, err := loadConfig(fs, args)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 1
+	}
+	fmt.Println(cfg.Token)
+	return 0
+}
+
+func serve(args []string) int {
+	t0 := time.Now()
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	cfg, home, err := loadConfig(fs, args)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 1
+	}
+	tune()
+
+	addr := net.JoinHostPort(cfg.Bind, strconv.Itoa(cfg.Port))
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: cannot listen on %s: %v\nAnother gitdeckd may already be running; try `make down` or pick another port with --port.\n", addr, err)
+		return 1
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	srv := server.New(server.Options{Cfg: cfg, UI: web.FS(), Version: version})
+	if err := srv.Start(ctx); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 1
+	}
+	httpSrv := &http.Server{
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}
+	go func() {
+		<-ctx.Done()
+		sctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = httpSrv.Shutdown(sctx)
+	}()
+	go idleTrim(ctx)
+
+	log.Printf("version %s, home %s", version, home)
+	log.Printf("listening on http://%s (ready in %s)", addr, time.Since(t0).Round(time.Millisecond))
+	if !isLoopback(cfg.Bind) {
+		log.Printf("WARNING: bound to %s, reachable from the network. Sign-in with the access token is required (run `gitdeckd token`).", cfg.Bind)
+	}
+	if err := httpSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 1
+	}
+	srv.Close()
+	log.Printf("stopped")
+	return 0
+}
+
+func isLoopback(b string) bool {
+	if b == "" || b == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(b)
+	return ip != nil && ip.IsLoopback()
+}
+
+// tune keeps the resident set small and lifts the descriptor limit
+// (macOS kqueue needs one descriptor per watched directory).
+func tune() {
+	debug.SetGCPercent(50)
+	debug.SetMemoryLimit(160 << 20)
+	var rl syscall.Rlimit
+	if err := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &rl); err == nil {
+		want := uint64(10240)
+		if rl.Max != 0 && rl.Max < want {
+			want = rl.Max
+		}
+		if rl.Cur < want {
+			rl.Cur = want
+			_ = syscall.Setrlimit(syscall.RLIMIT_NOFILE, &rl)
+		}
+	}
+}
+
+// idleTrim hands freed heap back to the OS once in a while.
+func idleTrim(ctx context.Context) {
+	t := time.NewTicker(45 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			debug.FreeOSMemory()
+		}
+	}
+}

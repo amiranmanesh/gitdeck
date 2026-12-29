@@ -1,0 +1,369 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"gitdeck/internal/config"
+	"gitdeck/internal/gitx"
+)
+
+const maxUntracked = 5000
+
+func (s *Server) routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "version": s.version})
+	})
+	mux.HandleFunc("GET /api/session", s.handleSession)
+	mux.HandleFunc("POST /api/login", s.handleLogin)
+	mux.HandleFunc("POST /api/logout", s.handleLogout)
+	mux.HandleFunc("GET /api/ws", s.handleWS)
+
+	mux.HandleFunc("GET /api/state", s.handleState)
+	mux.HandleFunc("POST /api/workspaces", s.handleAddWorkspace)
+	mux.HandleFunc("DELETE /api/workspaces/{id}", s.handleRemoveWorkspace)
+	mux.HandleFunc("POST /api/rescan", s.handleRescan)
+	mux.HandleFunc("GET /api/fs", s.handleFS)
+
+	mux.HandleFunc("GET /api/repos/{id}/status", s.repo(s.handleStatus))
+	mux.HandleFunc("GET /api/repos/{id}/graph", s.repo(s.handleGraph))
+	mux.HandleFunc("GET /api/repos/{id}/commit/{hash}", s.repo(s.handleCommit))
+	mux.HandleFunc("GET /api/repos/{id}/diff", s.repo(s.handleDiff))
+	mux.HandleFunc("GET /api/repos/{id}/refs", s.repo(s.handleRefs))
+	mux.HandleFunc("POST /api/repos/{id}/op", s.repo(s.handleOp))
+}
+
+func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"authRequired": s.authRequired,
+		"authed":       !s.authRequired || s.authed(r),
+		"version":      s.version,
+	})
+}
+
+type repoHandler func(w http.ResponseWriter, r *http.Request, e *RepoEntry)
+
+func (s *Server) repo(h repoHandler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		e := s.reg.Get(r.PathValue("id"))
+		if e == nil {
+			writeErr(w, http.StatusNotFound, "no_repo", "this repository is not in a workspace any more")
+			return
+		}
+		h(w, r, e)
+	}
+}
+
+type wsView struct {
+	config.Workspace
+	Missing bool `json:"missing,omitempty"`
+}
+
+type repoView struct {
+	*RepoEntry
+	Summary Summary `json:"summary"`
+}
+
+func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
+	wss := s.cfg.Snapshot()
+	views := make([]wsView, 0, len(wss))
+	for _, ws := range wss {
+		views = append(views, wsView{Workspace: ws, Missing: s.reg.Missing(ws.ID)})
+	}
+	all := s.reg.All()
+	repos := make([]repoView, 0, len(all))
+	for _, e := range all {
+		repos = append(repos, repoView{RepoEntry: e, Summary: e.Summary()})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"version": s.version, "workspaces": views, "repos": repos, "scanning": s.reg.Scanning(),
+	})
+}
+
+func (s *Server) handleAddWorkspace(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Path string `json:"path"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	p := strings.TrimSpace(body.Path)
+	if strings.HasPrefix(p, "~/") {
+		if h, err := os.UserHomeDir(); err == nil {
+			p = filepath.Join(h, p[2:])
+		}
+	}
+	if !filepath.IsAbs(p) {
+		writeErr(w, http.StatusBadRequest, "bad_path", "enter an absolute folder path, for example /Users/you/Projects")
+		return
+	}
+	real, err := filepath.EvalSymlinks(filepath.Clean(p))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "no_folder", "that folder does not exist")
+		return
+	}
+	if fi, err := os.Stat(real); err != nil || !fi.IsDir() {
+		writeErr(w, http.StatusBadRequest, "not_dir", "that path is not a folder")
+		return
+	}
+	ws, added, err := s.cfg.AddWorkspace(real)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "save_failed", "could not save the workspace list: "+err.Error())
+		return
+	}
+	if added {
+		s.Rescan()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"workspace": ws, "added": added})
+}
+
+func (s *Server) handleRemoveWorkspace(w http.ResponseWriter, r *http.Request) {
+	ok, err := s.cfg.RemoveWorkspace(r.PathValue("id"))
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "save_failed", "could not save the workspace list: "+err.Error())
+		return
+	}
+	if !ok {
+		writeErr(w, http.StatusNotFound, "no_workspace", "that workspace is not in the list")
+		return
+	}
+	s.Rescan()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleRescan(w http.ResponseWriter, r *http.Request) {
+	s.Rescan()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+type fsEntry struct {
+	Name   string `json:"name"`
+	Path   string `json:"path"`
+	IsRepo bool   `json:"isRepo"`
+}
+
+// handleFS lists sub folders so the web UI can offer a folder picker.
+func (s *Server) handleFS(w http.ResponseWriter, r *http.Request) {
+	p := r.URL.Query().Get("path")
+	home, _ := os.UserHomeDir()
+	if p == "" {
+		p = home
+	}
+	p = filepath.Clean(p)
+	if !filepath.IsAbs(p) {
+		writeErr(w, http.StatusBadRequest, "bad_path", "path must be absolute")
+		return
+	}
+	ents, err := os.ReadDir(p)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "unreadable", "cannot open that folder: "+errText(err))
+		return
+	}
+	showHidden := r.URL.Query().Get("hidden") == "1"
+	out := make([]fsEntry, 0, len(ents))
+	for _, d := range ents {
+		name := d.Name()
+		if !showHidden && strings.HasPrefix(name, ".") {
+			continue
+		}
+		full := filepath.Join(p, name)
+		isDir := d.IsDir()
+		if d.Type()&os.ModeSymlink != 0 {
+			if fi, err := os.Stat(full); err == nil && fi.IsDir() {
+				isDir = true
+			}
+		}
+		if !isDir {
+			continue
+		}
+		_, gerr := os.Stat(filepath.Join(full, ".git"))
+		out = append(out, fsEntry{Name: name, Path: full, IsRepo: gerr == nil})
+		if len(out) >= 2000 {
+			break
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	parent := filepath.Dir(p)
+	if parent == p {
+		parent = ""
+	}
+	_, selfRepo := os.Stat(filepath.Join(p, ".git"))
+	writeJSON(w, http.StatusOK, map[string]any{
+		"path": p, "parent": parent, "home": home, "entries": out, "isRepo": selfRepo == nil,
+	})
+}
+
+func reqCtx(r *http.Request, d time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(r.Context(), d)
+}
+
+func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request, e *RepoEntry) {
+	ctx, cancel := reqCtx(r, 30*time.Second)
+	defer cancel()
+	st, err := e.Repo().Status(ctx, gitx.StatusOpts{})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "git", errText(err))
+		return
+	}
+	truncated := false
+	if len(st.Untracked) > maxUntracked {
+		st.Untracked = st.Untracked[:maxUntracked]
+		truncated = true
+	}
+	writeJSON(w, http.StatusOK, struct {
+		*gitx.Status
+		UntrackedTruncated bool `json:"untrackedTruncated,omitempty"`
+	}{st, truncated})
+}
+
+func (s *Server) handleGraph(w http.ResponseWriter, r *http.Request, e *RepoEntry) {
+	ctx, cancel := reqCtx(r, 60*time.Second)
+	defer cancel()
+	q := r.URL.Query()
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	if offset < 0 {
+		offset = 0
+	}
+	order := q.Get("order")
+	var wip bool
+	switch q.Get("wip") {
+	case "1":
+		wip = true
+	case "0":
+		wip = false
+	default:
+		if st, err := e.Repo().Status(ctx, gitx.StatusOpts{CollapseUntracked: true}); err == nil {
+			wip = st.Dirty()
+		}
+	}
+	page, err := e.grapher.Page(ctx, e.Repo(), gitx.PageOpts{Offset: offset, Limit: limit, Order: order, WIP: wip})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "git", errText(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		*gitx.GraphPage
+		WIP bool `json:"wip"`
+	}{page, wip})
+}
+
+func (s *Server) handleCommit(w http.ResponseWriter, r *http.Request, e *RepoEntry) {
+	hash := r.PathValue("hash")
+	if err := gitx.CheckRef(hash); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_ref", errText(err))
+		return
+	}
+	ctx, cancel := reqCtx(r, 30*time.Second)
+	defer cancel()
+	ci, err := e.Repo().Commit(ctx, hash)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "git", errText(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, ci)
+}
+
+func (s *Server) handleDiff(w http.ResponseWriter, r *http.Request, e *RepoEntry) {
+	q := r.URL.Query()
+	path := q.Get("path")
+	if err := gitx.CheckPath(path); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_path", errText(err))
+		return
+	}
+	ctx, cancel := reqCtx(r, 30*time.Second)
+	defer cancel()
+	var (
+		fd  *gitx.FileDiff
+		err error
+	)
+	if c := q.Get("commit"); c != "" {
+		if err := gitx.CheckRef(c); err != nil {
+			writeErr(w, http.StatusBadRequest, "bad_ref", errText(err))
+			return
+		}
+		old := q.Get("old")
+		if old != "" {
+			if err := gitx.CheckPath(old); err != nil {
+				writeErr(w, http.StatusBadRequest, "bad_path", errText(err))
+				return
+			}
+		}
+		fd, err = e.Repo().CommitDiff(ctx, c, path, old)
+	} else {
+		switch kind := q.Get("kind"); kind {
+		case "staged", "unstaged", "untracked", "conflict":
+			fd, err = e.Repo().WorkDiff(ctx, kind, path)
+		default:
+			writeErr(w, http.StatusBadRequest, "bad_kind", "kind must be staged, unstaged, untracked or conflict")
+			return
+		}
+	}
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "git", errText(err))
+		return
+	}
+	if fd == nil {
+		fd = &gitx.FileDiff{Path: path, Hunks: []gitx.Hunk{}}
+	}
+	writeJSON(w, http.StatusOK, fd)
+}
+
+func (s *Server) handleRefs(w http.ResponseWriter, r *http.Request, e *RepoEntry) {
+	ctx, cancel := reqCtx(r, 30*time.Second)
+	defer cancel()
+	refs, err := e.Repo().Refs(ctx)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "git", errText(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, refs)
+}
+
+func opTimeout(name string) time.Duration {
+	switch name {
+	case "fetch", "pull", "push", "push-tag", "remote-branch-delete", "remote-tag-delete":
+		return 3 * time.Minute
+	}
+	return 60 * time.Second
+}
+
+func (s *Server) handleOp(w http.ResponseWriter, r *http.Request, e *RepoEntry) {
+	var op gitx.Op
+	if !readJSON(w, r, &op) {
+		return
+	}
+	if op.Name == "" {
+		writeErr(w, http.StatusBadRequest, "no_op", "the request needs an op name")
+		return
+	}
+	// One write at a time per repo: git's own index lock would otherwise fail the second request.
+	e.mu.Lock()
+	ctx, cancel := context.WithTimeout(s.ctx, opTimeout(op.Name))
+	out, err := e.Repo().Do(ctx, op)
+	cancel()
+	e.mu.Unlock()
+	s.afterWrite(e)
+
+	if err != nil {
+		status, code := http.StatusUnprocessableEntity, "git"
+		if errors.Is(err, gitx.ErrConfirm) {
+			status, code = http.StatusConflict, "confirm"
+		}
+		writeJSON(w, status, apiError{Error: errText(err), Code: code, Output: out})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "output": out})
+}
+
+// afterWrite refreshes the summary right away instead of waiting for the file watcher.
+func (s *Server) afterWrite(e *RepoEntry) {
+	go s.refreshOne(e, true)
+}

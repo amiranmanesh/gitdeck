@@ -1,0 +1,18 @@
+# build output
+/build/
+/bin/
+web/dist/*
+!web/dist/.gitkeep
+web/node_modules/
+app/.build/
+*.test
+coverage.out
+
+# test output
+tests/node_modules/
+tests/test-results/
+tests/playwright-report/
+tests/shots/
+
+.DS_Store
+.env
