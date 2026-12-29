@@ -13,6 +13,8 @@ First public release.
 - **Branches and tags**: create, checkout, rename, delete, merge (fast-forward or merge commit), rebase with Continue and Abort, fetch, pull and push with a remote picker.
 - **Commit actions** from the graph: checkout, new branch, cherry-pick, revert, reset (soft, mixed, hard).
 - **Sidebar management**: hide, reorder (menu, drag and drop, `Alt+Arrow`), fold folders, and colored labels with custom text.
+- **Resizable and closable Details**: drag the divider between the graph and Details (arrow keys work too, double click resets; the width is remembered), and close Details when it is empty or when a commit is selected to give the graph the whole width. A **Details** button in the top bar brings it back.
+- **Files tab**: browse the repository like a file manager at HEAD, a branch, a tag or any commit ("Browse files" on a commit). Lazy folders, keyboard navigation, find-a-file filter, resizable list, and a viewer with line numbers, syntax colors, image preview and messages for binary, empty and very large files.
 - **Syntax colors** in diffs for about 30 languages, detected from file name, shebang or content, with a language chip to turn colors off.
 - **AI helpers (optional)**: commit message writer, quick summary and full report for changes and commits, through the Claude Code or Codex CLI (no API key); sensitive files withheld and secrets redacted before anything is sent.
 - **Web panel** on `127.0.0.1:47823`, usable in any browser; live refresh over WebSocket when files or refs change.

@@ -2,7 +2,7 @@ import { computed, signal } from "@preact/signals";
 import { api, ApiError, setAuthLostHandler, setNetHandler } from "./api";
 import type { LabelColor, Layout, Op, RepoView, Summary, Workspace } from "./types";
 
-export type Tab = "graph" | "changes" | "branches";
+export type Tab = "graph" | "changes" | "branches" | "files";
 export type FileKind = "staged" | "unstaged" | "untracked" | "conflict";
 
 export const session = signal<{ authRequired: boolean; authed: boolean; version: string } | null>(null);
@@ -19,7 +19,86 @@ export const tab = signal<Tab>("graph");
 export const selectedCommit = signal("");
 export const selectedFile = signal<{ kind: FileKind; path: string } | null>(null);
 export const commitFile = signal<{ path: string; old?: string } | null>(null);
-export const detailOpen = signal(false); // small screens: detail pane is an overlay
+export const detailOpen = signal(false); // below 1280px: the detail pane is an overlay
+
+// ---- layout the user can change (remembered between sessions) ----------------
+
+function lsGet(k: string): string | null {
+  try {
+    return localStorage.getItem(k);
+  } catch {
+    return null;
+  }
+}
+function lsSet(k: string, v: string | null) {
+  try {
+    if (v === null) localStorage.removeItem(k);
+    else localStorage.setItem(k, v);
+  } catch {
+    /* private mode: the choice just will not persist */
+  }
+}
+const lsNum = (k: string, lo: number, hi: number) => {
+  const n = Number(lsGet(k));
+  return Number.isFinite(n) && n >= lo && n <= hi ? Math.round(n) : 0;
+};
+
+/** Width in px of the Details pane; 0 means the default for the screen. */
+export const detailW = signal(lsNum("gitdeck.detail.w", 280, 1600));
+export function setDetailW(w: number) {
+  detailW.value = w > 0 ? Math.round(w) : 0;
+  lsSet("gitdeck.detail.w", w > 0 ? String(detailW.value) : null);
+}
+/** Wide screens: the Details column is folded away so the graph gets the room. */
+export const detailCollapsed = signal(lsGet("gitdeck.detail.hidden") === "1");
+export const WIDE = "(min-width: 1280px)";
+export function setDetailCollapsed(v: boolean) {
+  detailCollapsed.value = v;
+  lsSet("gitdeck.detail.hidden", v ? "1" : null);
+}
+/** Is the Details pane showing right now? (column on wide screens, overlay below.) */
+export function detailsShown(): boolean {
+  return window.matchMedia(WIDE).matches ? !detailCollapsed.value : detailOpen.value;
+}
+export function closeDetails() {
+  if (window.matchMedia(WIDE).matches) setDetailCollapsed(true);
+  else detailOpen.value = false;
+}
+export function toggleDetails() {
+  if (window.matchMedia(WIDE).matches) setDetailCollapsed(!detailCollapsed.value);
+  else detailOpen.value = !detailOpen.value;
+}
+
+/** Width in px of the folder list in the Files tab; 0 means the default. */
+export const treeW = signal(lsNum("gitdeck.tree.w", 160, 1000));
+export function setTreeW(w: number) {
+  treeW.value = w > 0 ? Math.round(w) : 0;
+  lsSet("gitdeck.tree.w", w > 0 ? String(treeW.value) : null);
+}
+
+// ---- Files tab ---------------------------------------------------------------
+
+/** Revision being browsed: HEAD, a branch, a tag or a commit hash. */
+export const filesRev = signal("HEAD");
+export const filePath = signal(""); // file shown in the viewer
+export const filesOpen = signal<Set<string>>(new Set()); // folders that are expanded
+export function toggleFolder(p: string) {
+  const n = new Set(filesOpen.value);
+  if (n.has(p)) n.delete(p);
+  else n.add(p);
+  filesOpen.value = n;
+}
+export function resetFiles(rev = "HEAD") {
+  filesRev.value = rev;
+  filePath.value = "";
+  filesOpen.value = new Set();
+}
+/** Jump to the Files tab at a given revision (from a commit, a branch…). */
+export function browseFiles(rev: string, path = "") {
+  resetFiles(rev);
+  filePath.value = path;
+  selectTab("files");
+}
 
 export const tick = signal(0);
 export const sidebarOpen = signal(false);
@@ -58,7 +137,7 @@ export function bumpTick() {
 
 // ---- routing: #/<repoId>/<tab> ---------------------------------------------
 
-const TABS: Tab[] = ["graph", "changes", "branches"];
+const TABS: Tab[] = ["graph", "changes", "branches", "files"];
 
 function writeHash() {
   const h = currentId.value ? `#/${currentId.value}/${tab.value}` : "";
@@ -72,6 +151,7 @@ export function selectRepo(id: string, t?: Tab) {
     selectedFile.value = null;
     commitFile.value = null;
     detailOpen.value = false;
+    resetFiles();
     try {
       localStorage.setItem("gitdeck.last", id);
     } catch {

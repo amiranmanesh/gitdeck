@@ -392,7 +392,10 @@ kbd {
 
 @media (min-width: 1280px) {
   .app.withdetail {
-    grid-template-columns: var(--sbw) minmax(0, 1fr) clamp(380px, 32vw, 560px);
+    grid-template-columns: var(--sbw) minmax(0, 1fr) min(var(--detail-w, clamp(380px, 32vw, 560px)), calc(100vw - var(--sbw) - 560px));
+  }
+  .detail {
+    position: relative;
   }
 }
 @media (max-width: 1279px) {
@@ -425,7 +428,7 @@ kbd {
 @media (min-width: 700px) and (max-width: 1279px) {
   .detail {
     top: var(--detail-top, 0px);
-    width: clamp(360px, 46vw, 520px);
+    width: min(var(--detail-w, clamp(360px, 46vw, 520px)), calc(100vw - 48px));
   }
   .detailscrim {
     top: var(--detail-top, 0px);
@@ -2487,5 +2490,286 @@ kbd {
   .langchip {
     min-height: 32px;
     padding: 0 12px;
+  }
+}
+
+/* ---- resizable panes ---------------------------------------------------------- */
+
+.splitter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  z-index: 6;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.splitter::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 2px;
+  background: transparent;
+  transition: background 0.12s;
+}
+.splitter:hover::after,
+.splitter.drag::after,
+.splitter:focus-visible::after {
+  background: var(--accent);
+}
+.dsplit {
+  left: -5px;
+}
+.tsplit {
+  right: -5px;
+}
+body.resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+body.resizing * {
+  pointer-events: none;
+}
+body.resizing .splitter {
+  pointer-events: auto;
+}
+@media (max-width: 699px) {
+  .dsplit,
+  .tsplit,
+  .detailtoggle {
+    display: none;
+  }
+}
+
+.tabsrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 10px;
+}
+.tabsrow .tabs {
+  flex: 1;
+  min-width: 0;
+}
+.detailtoggle {
+  flex: none;
+  color: var(--muted);
+}
+.detailtoggle[aria-pressed="true"] {
+  color: var(--text);
+  background: var(--sel);
+  border-color: transparent;
+}
+@media (max-width: 420px) {
+  .tab {
+    gap: 4px;
+    padding: 0 4px;
+  }
+}
+
+/* ---- Files tab ---------------------------------------------------------------- */
+
+.files {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.ffilter {
+  flex: 1 1 180px;
+  max-width: 420px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  min-height: var(--tap);
+  border: 1px solid var(--line2);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--muted);
+}
+.ffilter:focus-within {
+  border-color: var(--accent);
+}
+.ffilter input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+}
+.fbody {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: min(var(--tree-w, 300px), 70%) minmax(0, 1fr);
+}
+.ftree {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+}
+.tscroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 0 12px;
+}
+.trw {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 10px 0 8px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  white-space: nowrap;
+  font-size: 13px;
+}
+@media (pointer: coarse), (max-width: 639px) {
+  .trw {
+    min-height: 40px;
+  }
+}
+.trw:hover {
+  background: var(--hover);
+}
+.trw.on {
+  background: var(--sel);
+}
+.trw:focus-visible {
+  outline: 2px solid var(--l0);
+  outline-offset: -2px;
+}
+.trw .ic {
+  flex: none;
+  color: var(--muted);
+}
+.trw.isdir .ic {
+  color: var(--accent);
+}
+.tchev {
+  flex: none;
+  width: 12px;
+  display: inline-grid;
+  place-items: center;
+  transition: transform 0.12s;
+}
+.tchev.open {
+  transform: rotate(90deg);
+}
+.tname {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tmeta {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+}
+.tload {
+  padding: 6px 10px;
+  font-size: 12.5px;
+}
+.trw.hit .plabel {
+  min-width: 0;
+}
+.fview {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fview-in {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fvhead {
+  position: static;
+}
+.fvhead .plabel {
+  flex: 1 1 140px; /* wraps the buttons to a second row instead of squeezing the name */
+}
+.fvhead .btn {
+  margin-left: auto;
+}
+.fvmeta {
+  flex: none;
+  font-size: 11.5px;
+}
+.fvbody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+}
+.fvbody:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--l0);
+}
+.fcode {
+  padding: 6px 0;
+  width: max-content;
+  min-width: 100%;
+}
+.fcode .dl .ln {
+  width: 52px;
+}
+.fvimg {
+  padding: 16px;
+  display: grid;
+  place-items: start center;
+}
+.fvimg img {
+  max-width: 100%;
+  height: auto;
+  background: repeating-conic-gradient(var(--panel2) 0 25%, var(--bg) 0 50%) 0 0 / 16px 16px;
+  border: 1px solid var(--line);
+}
+/* phones: the list and the file take turns instead of sharing the width */
+@media (max-width: 699px) {
+  .fbody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fbody.has-file .ftree,
+  .fbody:not(.has-file) .fview {
+    display: none;
+  }
+  .ftree {
+    border-right: 0;
+  }
+  .ffilter {
+    max-width: none;
+  }
+}
+@media (min-width: 700px) {
+  .fvhead .iconbtn[aria-label="Back to the file list"] {
+    display: none;
   }
 }

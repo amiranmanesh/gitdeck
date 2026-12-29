@@ -257,3 +257,33 @@ export interface AiResult {
   hash?: string;
   source?: string;
 }
+
+export interface TreeEntry {
+  name: string;
+  path: string;
+  type: "dir" | "file" | "link" | "submodule";
+  size?: number;
+}
+
+export interface TreeResp {
+  rev: string;
+  path: string;
+  entries: TreeEntry[];
+  unborn?: boolean;
+}
+
+export interface FileList {
+  rev: string;
+  files: string[];
+  more?: boolean;
+}
+
+export interface FileContent {
+  path: string;
+  rev: string;
+  size: number;
+  binary?: boolean;
+  truncated?: boolean;
+  content?: string;
+  image?: string;
+}

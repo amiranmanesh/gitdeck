@@ -1,10 +1,12 @@
 import { useEffect } from "preact/hooks";
-import { connection, current, detailOpen, loaded, repos, scanning, session, sidebarOpen, switcherOpen, tab, workspaces } from "../store";
+import { useMedia } from "../hooks";
+import { WIDE, connection, current, detailCollapsed, detailOpen, detailW, loaded, repos, scanning, session, sidebarOpen, switcherOpen, tab, workspaces } from "../store";
 import { dialog, folderPicker, menu } from "../ui";
 import { AiModal, aiModal } from "./Ai";
 import { Branches } from "./Branches";
 import { Changes } from "./Changes";
 import { Detail } from "./Detail";
+import { Files } from "./Files";
 import { GraphView } from "./GraphView";
 import { Icon } from "./Icon";
 import { Login } from "./Login";
@@ -58,6 +60,7 @@ function Welcome() {
 
 export function App() {
   const sess = session.value;
+  const wide = useMedia(WIDE);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -82,9 +85,11 @@ export function App() {
   if (sess.authRequired && !sess.authed) return <Login />;
 
   const t = tab.value;
-  const hasDetail = !!r && t !== "branches";
+  const hasDetail = !!r && (t === "graph" || t === "changes");
+  const folded = wide && detailCollapsed.value; // wide screens: the user folded the column away
+  const w = detailW.value;
   return (
-    <div class={"app" + (hasDetail ? " withdetail" : "")}>
+    <div class={"app" + (hasDetail && !folded ? " withdetail" : "")} style={w ? { "--detail-w": w + "px" } : undefined}>
       <Sidebar />
       {sidebarOpen.value && <div class="drawerscrim" onClick={() => (sidebarOpen.value = false)} />}
       <main class="main">
@@ -96,13 +101,14 @@ export function App() {
               {t === "graph" && <GraphView key={r.id} />}
               {t === "changes" && <Changes key={r.id} />}
               {t === "branches" && <Branches key={r.id} />}
+              {t === "files" && <Files key={r.id} />}
             </div>
           </>
         ) : (
           <Welcome />
         )}
       </main>
-      {hasDetail && <Detail />}
+      {hasDetail && !folded && <Detail />}
       {hasDetail && detailOpen.value && <div class="detailscrim" onClick={() => (detailOpen.value = false)} />}
       <AiModal />
       <Dialog />

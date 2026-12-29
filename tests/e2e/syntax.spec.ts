@@ -71,8 +71,10 @@ test("each file is colored in its own language, chosen from name or content", as
     if (e.file === "calc.go" || e.file === "site.css") await shot(page, info, `syntax-${e.file.split(".")[1]}`);
     await expectNoHorizontalOverflow(page);
     // on narrow screens the diff is an overlay: close it to reach the file list again
-    const close = page.locator("aside.detail.open .iconbtn.only-narrow").first();
-    if (await close.isVisible().catch(() => false)) await close.click();
+    if ((info.project.use.viewport?.width ?? 1280) < 1280) {
+      const close = page.getByRole("button", { name: "Close details" });
+      if (await close.isVisible().catch(() => false)) await close.click();
+    }
   }
 });
 

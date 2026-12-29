@@ -41,6 +41,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/repos/{id}/commit/{hash}", s.repo(s.handleCommit))
 	mux.HandleFunc("GET /api/repos/{id}/diff", s.repo(s.handleDiff))
 	mux.HandleFunc("GET /api/repos/{id}/refs", s.repo(s.handleRefs))
+	mux.HandleFunc("GET /api/repos/{id}/tree", s.repo(s.handleTree))
+	mux.HandleFunc("GET /api/repos/{id}/files", s.repo(s.handleFileList))
+	mux.HandleFunc("GET /api/repos/{id}/file", s.repo(s.handleFile))
 	mux.HandleFunc("POST /api/repos/{id}/op", s.repo(s.handleOp))
 
 	mux.HandleFunc("GET /api/ai/providers", s.handleAIProviders)
@@ -323,6 +326,89 @@ func (s *Server) handleDiff(w http.ResponseWriter, r *http.Request, e *RepoEntry
 		fd = &gitx.FileDiff{Path: path, Hunks: []gitx.Hunk{}}
 	}
 	writeJSON(w, http.StatusOK, fd)
+}
+
+// browseRev reads and validates ?rev= (default HEAD).
+func browseRev(w http.ResponseWriter, r *http.Request) (string, bool) {
+	rev := r.URL.Query().Get("rev")
+	if rev == "" {
+		rev = "HEAD"
+	}
+	if err := gitx.CheckRef(rev); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_ref", errText(err))
+		return "", false
+	}
+	return rev, true
+}
+
+// handleTree lists one directory at a revision (a file manager view; read only).
+func (s *Server) handleTree(w http.ResponseWriter, r *http.Request, e *RepoEntry) {
+	rev, ok := browseRev(w, r)
+	if !ok {
+		return
+	}
+	dir := strings.Trim(r.URL.Query().Get("path"), "/")
+	if dir != "" {
+		if err := gitx.CheckPath(dir); err != nil {
+			writeErr(w, http.StatusBadRequest, "bad_path", errText(err))
+			return
+		}
+	}
+	ctx, cancel := reqCtx(r, 30*time.Second)
+	defer cancel()
+	repo := e.Repo()
+	if rev == "HEAD" && repo.HeadOID(ctx) == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"rev": rev, "path": dir, "entries": []gitx.TreeEntry{}, "unborn": true})
+		return
+	}
+	entries, err := repo.Tree(ctx, rev, dir)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "no_tree", errText(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"rev": rev, "path": dir, "entries": entries})
+}
+
+// handleFileList returns every file path at a revision, for the name filter.
+func (s *Server) handleFileList(w http.ResponseWriter, r *http.Request, e *RepoEntry) {
+	rev, ok := browseRev(w, r)
+	if !ok {
+		return
+	}
+	ctx, cancel := reqCtx(r, 30*time.Second)
+	defer cancel()
+	repo := e.Repo()
+	if rev == "HEAD" && repo.HeadOID(ctx) == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"rev": rev, "files": []string{}})
+		return
+	}
+	files, more, err := repo.FileList(ctx, rev)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "no_tree", errText(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"rev": rev, "files": files, "more": more})
+}
+
+// handleFile returns one file as stored at a revision.
+func (s *Server) handleFile(w http.ResponseWriter, r *http.Request, e *RepoEntry) {
+	rev, ok := browseRev(w, r)
+	if !ok {
+		return
+	}
+	p := r.URL.Query().Get("path")
+	if err := gitx.CheckPath(p); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_path", errText(err))
+		return
+	}
+	ctx, cancel := reqCtx(r, 30*time.Second)
+	defer cancel()
+	fc, err := e.Repo().File(ctx, rev, p)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "no_file", errText(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, fc)
 }
 
 func (s *Server) handleRefs(w http.ResponseWriter, r *http.Request, e *RepoEntry) {

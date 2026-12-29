@@ -1,4 +1,4 @@
-import type { AiInfo, AiRequest, AiResult, AiSettings, CommitInfo, FileDiff, FsResp, GraphPage, Layout, Op, Refs, StateResp, Status } from "./types";
+import type { AiInfo, AiRequest, AiResult, AiSettings, CommitInfo, FileContent, FileDiff, FileList, FsResp, GraphPage, Layout, Op, Refs, StateResp, Status, TreeResp } from "./types";
 
 export class ApiError extends Error {
   code: string;
@@ -77,6 +77,9 @@ export const api = {
   workDiff: (id: string, kind: string, path: string) => req<FileDiff>("GET", `/api/repos/${id}/diff?${q({ kind, path })}`),
   commitDiff: (id: string, commit: string, path: string, old?: string) =>
     req<FileDiff>("GET", `/api/repos/${id}/diff?${q({ commit, path, old })}`),
+  tree: (id: string, rev: string, path: string) => req<TreeResp>("GET", `/api/repos/${id}/tree?${q({ rev, path })}`),
+  fileList: (id: string, rev: string) => req<FileList>("GET", `/api/repos/${id}/files?${q({ rev })}`),
+  file: (id: string, rev: string, path: string) => req<FileContent>("GET", `/api/repos/${id}/file?${q({ rev, path })}`),
   refs: (id: string) => req<Refs>("GET", `/api/repos/${id}/refs`),
   aiProviders: (refresh = false) => req<AiInfo>("GET", `/api/ai/providers${refresh ? "?refresh=1" : ""}`),
   aiSettings: (s: AiSettings) => req<AiSettings>("PUT", "/api/ai/settings", s),

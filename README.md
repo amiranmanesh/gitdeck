@@ -14,6 +14,8 @@
 - **Git Graph style history.** Lanes, merge curves, labels for branches, remotes, tags and HEAD, and an "Uncommitted changes" row on top. The graph is virtualized, so very long histories stay fast.
 - **Changes and commits.** Staged, unstaged and untracked files with diffs. Stage per file or per block, commit, amend, stash.
 - **Branches.** Create, checkout, rename, delete, merge, rebase, tags, fetch, pull and push. Checkout, cherry-pick, revert and reset from the graph.
+- **Files tab.** Browse the repository like a file manager at HEAD, a branch, a tag or any commit, and open a file with line numbers and syntax colors, like the repository view on GitLab.
+- **Your layout.** Drag the divider between the graph and Details to resize it, or close Details to give the graph the full width. GitDeck remembers both.
 - **Syntax colors in diffs.** The language is detected from the file name, a shebang or the content (about 30 languages), with no network access.
 - **AI helpers (optional).** Write a commit message or review a change with the Claude Code or Codex command line tool you already use. No API key. Sensitive files are never sent.
 - **Live.** The page refreshes by itself when files or refs change, also for changes made in a terminal.
@@ -103,6 +105,8 @@ The log is `~/Library/Logs/dev.gitdeck.daemon.log`. To try the install without t
 - **Add a folder**: the `+` in the sidebar (browser: type a path; app: native picker). GitDeck scans it recursively and skips `node_modules`, `vendor`, `.build` and similar. Removing a folder never touches files on disk.
 - **Keep a busy folder tidy**: fold a folder with its chevron. In a repo's `...` menu (or right-click) **hide** it, **move** it (also drag and drop, or `Alt+Up` / `Alt+Down`), or give it a **colored label** with your own text (up to 24 characters, 9 colors). Hidden repos stay reachable from `Cmd+K`.
 - **Graph**: click a commit for its files and diff. Right-click or `...` for checkout, branch, cherry-pick, revert and reset (soft, mixed, hard).
+- **Details pane**: drag the divider on its left edge (or focus it and use the arrow keys, `Shift+Arrow` for bigger steps, `Enter` or double click to reset). The `x` closes it; the **Details** button in the top bar opens it again.
+- **Files**: browse the tree at HEAD, or pick a branch, tag or commit in the revision chip (a commit's **Browse files** button does the same). Click a file to read it with line numbers and syntax colors; **Find a file by name** searches the whole tree. Text is capped at 1 MiB and images at 2 MiB. Uncommitted work is not shown here, use Changes for that.
 - **Changes**: stage or unstage per file or per block, commit, amend. Discard asks first.
 - **Branches**: create, checkout, rename, delete, merge (fast-forward or merge commit), rebase, stash and tags. A merge or rebase in progress shows Continue and Abort.
 - Anything destructive (hard reset, force push, branch delete, discard) needs an explicit confirmation, also on the server.

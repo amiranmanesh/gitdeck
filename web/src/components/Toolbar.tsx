@@ -1,5 +1,6 @@
 import * as A from "../actions";
-import { busy, current, selectTab, sidebarOpen, tab, type Tab } from "../store";
+import { WIDE, busy, current, detailCollapsed, detailOpen, selectTab, sidebarOpen, tab, toggleDetails, type Tab } from "../store";
+import { useMedia } from "../hooks";
 import { openMenuFor, type MenuItem } from "../ui";
 import { Icon } from "./Icon";
 
@@ -28,6 +29,7 @@ async function branchMenu(el: Element) {
 }
 
 export function Toolbar() {
+  const wide = useMedia(WIDE);
   const r = current.value;
   if (!r) return null;
   const s = r.summary;
@@ -36,7 +38,10 @@ export function Toolbar() {
     { id: "graph", label: "Graph", icon: "graph" },
     { id: "changes", label: "Changes", icon: "list", badge: dirty },
     { id: "branches", label: "Branches", icon: "branch" },
+    { id: "files", label: "Files", icon: "file" },
   ];
+  const showToggle = tab.value === "graph" || tab.value === "changes";
+  const detailsOn = wide ? !detailCollapsed.value : detailOpen.value;
   const onKeyTabs = (e: KeyboardEvent) => {
     const i = tabs.findIndex((t) => t.id === tab.value);
     if (e.key === "ArrowRight") selectTab(tabs[(i + 1) % tabs.length].id);
@@ -103,6 +108,7 @@ export function Toolbar() {
           />
         </div>
       </div>
+      <div class="tabsrow">
       <div class="tabs" role="tablist" aria-label="Views" onKeyDown={onKeyTabs}>
         {tabs.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab.value === t.id} tabIndex={tab.value === t.id ? 0 : -1} class={"tab" + (tab.value === t.id ? " on" : "")} onClick={() => selectTab(t.id)}>
@@ -111,6 +117,13 @@ export function Toolbar() {
             {t.badge ? <span class="tcount">{t.badge}</span> : null}
           </button>
         ))}
+      </div>
+        {showToggle && (
+          <button class="btn sm detailtoggle" aria-pressed={detailsOn} title={detailsOn ? "Hide the details pane" : "Show the details pane"} onClick={toggleDetails}>
+            <Icon name="panel" size={14} />
+            <span>Details</span>
+          </button>
+        )}
       </div>
     </header>
   );

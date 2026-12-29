@@ -1,9 +1,9 @@
 import { signal } from "@preact/signals";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import * as A from "../actions";
 import { api } from "../api";
 import { useResource } from "../hooks";
-import { commitFile, currentId, detailOpen, runOp, selectedCommit, selectedFile, tab, type FileKind } from "../store";
+import { WIDE, browseFiles, closeDetails, detailOpen, commitFile, currentId, runOp, selectedCommit, selectedFile, setDetailW, tab, type FileKind } from "../store";
 import { detectLang, highlightHunk, type Tok } from "../syntax";
 import type { FileDiff, Hunk } from "../types";
 import { confirm } from "../ui";
@@ -11,11 +11,12 @@ import { copyText, fullDate, plural, splitPath } from "../util";
 import { AiReview } from "./Ai";
 import { Icon } from "./Icon";
 import { ConnectionBanner } from "./Overlays";
+import { Splitter } from "./Splitter";
 
 const LINE_CAP = 3000;
 
 /** Syntax coloring in diffs; one switch for all files, remembered between sessions. */
-const syntaxOn = signal(readSyntax());
+export const syntaxOn = signal(readSyntax());
 function readSyntax(): boolean {
   try {
     return localStorage.getItem("gitdeck.syntax") !== "off";
@@ -23,7 +24,7 @@ function readSyntax(): boolean {
     return true;
   }
 }
-function toggleSyntax() {
+export function toggleSyntax() {
   syntaxOn.value = !syntaxOn.value;
   try {
     localStorage.setItem("gitdeck.syntax", syntaxOn.value ? "on" : "off");
@@ -32,11 +33,11 @@ function toggleSyntax() {
   }
 }
 
-const renderToks = (toks: Tok[]) => toks.map(([c, t], i) => (c ? <span key={i} class={"t-" + c}>{t}</span> : t));
+export const renderToks = (toks: Tok[]) => toks.map(([c, t], i) => (c ? <span key={i} class={"t-" + c}>{t}</span> : t));
 
 export type DiffSource = { t: "work"; kind: FileKind; path: string } | { t: "commit"; hash: string; path: string; old?: string };
 
-function PathLabel({ path }: { path: string }) {
+export function PathLabel({ path }: { path: string }) {
   const { dir, name } = splitPath(path);
   return (
     <span class="plabel" title={path}>
@@ -251,6 +252,9 @@ export function CommitDetail({ hash }: { hash: string }) {
           )}
         </dl>
         <div class="cactions">
+          <button class="btn sm" onClick={() => browseFiles(c.hash)} title="Browse every file as it was in this commit">
+            Browse files
+          </button>
           <button class="btn sm" onClick={() => A.checkout(c.hash, { detach: true })}>
             Checkout
           </button>
@@ -323,7 +327,7 @@ function useTopbarOffset() {
 export function Detail() {
   const t = tab.value;
   useTopbarOffset();
-  const close = () => (detailOpen.value = false);
+  const el = useRef<HTMLElement>(null);
   let body: preact.JSX.Element;
   let title = "Details";
   if (t === "graph" && selectedCommit.value) {
@@ -347,10 +351,20 @@ export function Detail() {
     );
   }
   return (
-    <aside class={"detail" + (detailOpen.value ? " open" : "")} aria-label="Details">
+    <aside ref={el} class={"detail" + (detailOpen.value ? " open" : "")} aria-label="Details">
+      <Splitter
+        class="dsplit"
+        label="Resize details"
+        grow={-1}
+        measure={() => el.current?.getBoundingClientRect().width ?? 0}
+        min={300}
+        max={() => Math.max(300, Math.min(1100, window.innerWidth - (window.matchMedia(WIDE).matches ? 272 + 560 : 40)))}
+        onSize={setDetailW}
+        onReset={() => setDetailW(0)}
+      />
       <div class="dtop">
         <span class="dtitle">{title}</span>
-        <button class="iconbtn only-narrow" aria-label="Close details" onClick={close}>
+        <button class="iconbtn" aria-label="Close details" title="Close details" onClick={closeDetails}>
           <Icon name="x" />
         </button>
       </div>

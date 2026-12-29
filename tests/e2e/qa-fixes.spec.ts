@@ -218,15 +218,18 @@ test("D4: the commit graph shows a visible focus ring when focused with the keyb
 
 // ---- D5 ------------------------------------------------------------------------------------
 
-test("D5: Details has exactly one 'Close details' button (and it works) on overlay sizes", async ({ page }, info) => {
+test("D5: Details has exactly one 'Close details' button (and it works)", async ({ page }, info) => {
   await openCommit(page);
   const w = vw(info);
   const close = page.getByRole("button", { name: "Close details" });
+  await expect(close).toHaveCount(1);
   if (w >= 1280) {
-    await expect(close).toHaveCount(0); // column is always shown, nothing to close
+    // wide screens: the column collapses and the graph takes its space
+    await close.click();
+    await expect(page.locator("aside.detail")).toHaveCount(0);
+    await expect(close).toHaveCount(0);
     return;
   }
-  await expect(close).toHaveCount(1);
   // the buttons in the pane header have distinct names
   const names = await page.locator("aside.detail .dtop button:visible").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") || e.textContent?.trim()));
   expect(new Set(names).size).toBe(names.length);
