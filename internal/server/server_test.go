@@ -417,6 +417,10 @@ func TestWebSocketPushesChanges(t *testing.T) {
 		case "summary":
 			if ev.Summary.Untracked == 1 {
 				gotSummary = true
+				// The UI shows a loading chip while Updated is zero, so pushed summaries must carry it.
+				if ev.Summary.Updated == 0 {
+					t.Error("pushed summary has no Updated stamp")
+				}
 			}
 		case "changed":
 			gotChanged = true

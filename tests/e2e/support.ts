@@ -51,6 +51,14 @@ export async function freshRepo(tag: string): Promise<RepoInfo> {
   return { ...found, path: dir };
 }
 
+/** Unregister the throwaway workspaces so later specs see only the fixture repos. */
+export async function dropFreshWorkspaces() {
+  const st = await (await fetch(`${BASE}/api/state`)).json();
+  for (const w of st.workspaces as { id: string; path: string }[]) {
+    if (w.path.includes("/gitdeck-e2e/mut/")) await fetch(`${BASE}/api/workspaces/${w.id}`, { method: "DELETE", headers: H });
+  }
+}
+
 export async function open(page: Page, id: string, tab: "graph" | "changes" | "branches" = "graph") {
   await page.goto(`/#/${id}/${tab}`);
   await expect(page.locator(".toolbar, header").first()).toBeVisible();

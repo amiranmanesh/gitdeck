@@ -1,9 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { expectNoHorizontalOverflow, freshRepo, git, isNarrow, open, shot } from "./support";
+import { dropFreshWorkspaces, expectNoHorizontalOverflow, freshRepo, git, isNarrow, open, shot } from "./support";
 
 // Mutating flows. Each test gets its own throwaway repo under /tmp/gitdeck-e2e/mut.
+test.afterEach(async () => {
+  await dropFreshWorkspaces();
+});
 
 test("stage, write a message and commit from the Changes tab", async ({ page }, info) => {
   const r = await freshRepo("commit");

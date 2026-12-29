@@ -281,19 +281,23 @@ func (g *Grapher) Page(ctx context.Context, r Repo, o PageOpts) (*GraphPage, err
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.key != key || g.snaps == nil {
-		g.key = key
-		g.snaps = map[int]Layout{0: {}}
-		g.total = 0
+		// Count first and only then publish the new key: a cancelled or failed count must never be
+		// cached, otherwise the graph would stay truncated until the refs change.
+		total := 0
 		if len(refs) > 3 || head != "" || hasAnyRef(ctx, r) {
 			args := append([]string{"rev-list", "--count"}, refs...)
 			out, err := r.read(ctx, args...)
-			if err == nil {
-				g.total, _ = strconv.Atoi(strings.TrimSpace(string(out)))
+			if err != nil {
+				return nil, err
 			}
+			total, _ = strconv.Atoi(strings.TrimSpace(string(out)))
 		}
 		if o.WIP {
-			g.total++
+			total++
 		}
+		g.key = key
+		g.snaps = map[int]Layout{0: {}}
+		g.total = total
 	}
 	page := &GraphPage{Offset: o.Offset, Total: g.total, Key: key, Rows: []Row{}}
 

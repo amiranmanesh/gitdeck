@@ -232,6 +232,12 @@ func (m *Manager) handle(ev fsnotify.Event) {
 		m.mu.Unlock()
 		return
 	}
+	// kqueue reports attribute-only changes (for example git touching .git/index while it reads) as
+	// CHMOD. Reacting to them would feed back into the refresh that caused them.
+	if inGit && ev.Op == fsnotify.Chmod {
+		m.mu.Unlock()
+		return
+	}
 	if st.full && !inGit && ev.Has(fsnotify.Create) {
 		if fi, err := os.Lstat(ev.Name); err == nil && fi.IsDir() && !skipNames[base] && base != ".git" {
 			m.walkTree(st, ev.Name)

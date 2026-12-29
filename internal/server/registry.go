@@ -194,7 +194,8 @@ func ComputeSummary(ctx context.Context, e *RepoEntry) (Summary, bool) {
 	st, err := e.Repo().Status(ctx, gitx.StatusOpts{CollapseUntracked: true})
 	if err != nil {
 		s.Error = errText(err)
-		return s, e.setSummary(s)
+		changed := e.setSummary(s)
+		return e.Summary(), changed
 	}
 	s = Summary{
 		Branch: st.Branch, Detached: st.Detached, Unborn: st.Unborn, Upstream: st.Upstream,
@@ -202,7 +203,9 @@ func ComputeSummary(ctx context.Context, e *RepoEntry) (Summary, bool) {
 		Staged: len(st.Staged), Unstaged: len(st.Unstaged), Untracked: len(st.Untracked), Conflicted: len(st.Conflicted),
 		State: st.State, Dirty: st.Dirty(),
 	}
-	return s, e.setSummary(s)
+	changed := e.setSummary(s)
+	// Return the stored copy: it carries the Updated stamp the UI uses to drop its loading state.
+	return e.Summary(), changed
 }
 
 // gitDirOf returns the git directory used for the light watch.

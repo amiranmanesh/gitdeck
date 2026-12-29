@@ -25,7 +25,7 @@ export default defineConfig({
   webServer: {
     command: "bash run-daemon.sh",
     url: `http://127.0.0.1:${PORT}/api/health`,
-    reuseExistingServer: false,
+    reuseExistingServer: !!process.env.E2E_REUSE, // E2E_REUSE=1 keeps a hand-started daemon for debugging
     timeout: 120_000,
     stdout: "pipe",
   },

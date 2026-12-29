@@ -723,3 +723,24 @@ func TestContextCancelKillsGit(t *testing.T) {
 		t.Fatal("expected context error")
 	}
 }
+
+// A cancelled request must not poison the cache: the next request still sees the whole history.
+func TestGraphCancelledCountIsNotCached(t *testing.T) {
+	r := newRepo(t)
+	for i := 0; i < 5; i++ {
+		commit(t, r, "f.txt", fmt.Sprint(i), fmt.Sprintf("c%d", i))
+	}
+	var g Grapher
+	dead, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := g.Page(dead, r, PageOpts{Limit: 100, WIP: true}); err == nil {
+		t.Fatal("a cancelled context should fail the page")
+	}
+	p, err := g.Page(context.Background(), r, PageOpts{Limit: 100, WIP: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Total != 6 || len(p.Rows) != 6 || p.HasMore {
+		t.Fatalf("want 6 rows (5 commits + wip), got total=%d rows=%d more=%v", p.Total, len(p.Rows), p.HasMore)
+	}
+}

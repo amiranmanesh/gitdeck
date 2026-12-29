@@ -118,3 +118,21 @@ func TestSetFullOffReleasesDirs(t *testing.T) {
 		t.Fatalf("full=%d light=%d", full, light)
 	}
 }
+
+// Reading git state must not wake the watcher: attribute-only events on .git files are ignored.
+func TestGitDirAttributeOnlyChangesAreIgnored(t *testing.T) {
+	repo := tmpRepo(t)
+	head := filepath.Join(repo, ".git", "HEAD")
+	var n atomic.Int32
+	m, _ := New(50*time.Millisecond, func(string) { n.Add(1) })
+	defer m.Close()
+	m.Light(repo, filepath.Join(repo, ".git"))
+	for i := 0; i < 3; i++ {
+		_ = os.Chmod(head, 0o600)
+		_ = os.Chmod(head, 0o644)
+	}
+	time.Sleep(400 * time.Millisecond)
+	if n.Load() != 0 {
+		t.Fatalf("chmod-only events inside .git must not trigger refreshes, got %d", n.Load())
+	}
+}
