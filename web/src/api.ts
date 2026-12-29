@@ -19,6 +19,12 @@ export function setAuthLostHandler(fn: () => void) {
   onAuthLost = fn;
 }
 
+/** Told after every request: false when the daemon cannot be reached at all. */
+let onNet: (reachable: boolean) => void = () => {};
+export function setNetHandler(fn: (reachable: boolean) => void) {
+  onNet = fn;
+}
+
 async function req<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = {};
   if (method !== "GET") headers["X-GitDeck"] = "1";
@@ -28,8 +34,10 @@ async function req<T>(method: string, path: string, body?: unknown, signal?: Abo
     res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: "same-origin", signal });
   } catch (e) {
     if (signal?.aborted) throw new ApiError(0, "aborted", "Cancelled");
+    onNet(false);
     throw new ApiError(0, "offline", "Cannot reach the GitDeck daemon. Check that it is running (make up).");
   }
+  onNet(true);
   const text = await res.text();
   let data: any = null;
   try {

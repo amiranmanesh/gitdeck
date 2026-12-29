@@ -80,7 +80,11 @@ The panel lives at **http://127.0.0.1:47823**. Without the app, start the daemon
 ```sh
 build/gitdeckd serve            # or: make up   (background, make down stops it)
 open http://127.0.0.1:47823
+
+GITDECK_PORT=47931 build/gitdeckd serve   # another port for this run (same as --port 47931)
 ```
+
+The port comes from `--port`, then `GITDECK_PORT`, then `config.json`. A flag or variable applies to that run only and is never written to `config.json`. A bad `GITDECK_PORT` stops the daemon with a clear error.
 
 `gitdeckd --version` prints the version, `gitdeckd token` prints the access token (see below).
 
@@ -120,7 +124,7 @@ What leaves your Mac: the diff you ask about goes to the provider you picked, th
 | Field | Default | Meaning |
 |---|---|---|
 | `bind` | `127.0.0.1` | Listen address. Anything else turns login on. |
-| `port` | `47823` | Port. The daemon also takes `--port`; the app reads `GITDECK_PORT`. |
+| `port` | `47823` | Port. Override for one run with `--port` or `GITDECK_PORT` (the flag wins). The app reads `GITDECK_PORT` too. |
 | `token` | generated | Login secret for non-local access. Print it with `gitdeckd token`. |
 | `workspaces` | `[]` | Root folders. Managed from the UI. |
 | `layout` | `{}` | Per-repo hidden flag, label and color, per-folder order and folded state. Managed from the UI. |

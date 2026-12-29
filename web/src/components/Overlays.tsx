@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { api } from "../api";
-import { connection, current, dismissToast, repos, scanning, selectRepo, switcherOpen, toasts, workspaces } from "../store";
+import { connection, current, probe, dismissToast, repos, scanning, selectRepo, switcherOpen, toasts, workspaces } from "../store";
 import { closeMenu, dialog, folderPicker, menu } from "../ui";
 import type { FormValues } from "../ui";
 import type { FsResp } from "../types";
@@ -90,7 +90,7 @@ function DialogBody() {
                 </select>
               ) : f.type === "checkbox" ? (
                 <>
-                  <input type="checkbox" {...common} ref={ref} checked={!!vals[f.name]} onChange={(e) => setVals({ ...vals, [f.name]: (e.target as HTMLInputElement).checked })} />
+                  <input type="checkbox" aria-label={f.label} {...common} ref={ref} checked={!!vals[f.name]} onChange={(e) => setVals({ ...vals, [f.name]: (e.target as HTMLInputElement).checked })} />
                   <span class="flabel">{f.label}</span>
                 </>
               ) : (
@@ -189,12 +189,15 @@ export function Toasts() {
   );
 }
 
-export function ConnectionBanner() {
+export function ConnectionBanner({ class: cls = "" }: { class?: string }) {
   if (connection.value === "ok") return null;
   return (
-    <div class="banner warn" role="alert">
+    <div class={"banner warn connbanner " + cls} role="alert" data-testid="offline-banner">
       <Icon name="warn" />
-      <span>Lost connection to the GitDeck daemon. Retrying…</span>
+      <span class="bmsg">Offline: GitDeck cannot reach its daemon. What you see may be out of date. Reconnecting automatically…</span>
+      <button class="btn sm" onClick={() => void probe()}>
+        Retry now
+      </button>
     </div>
   );
 }
@@ -367,6 +370,7 @@ export function FolderPicker() {
         <label class="field check">
           <input
             type="checkbox"
+            aria-label="Show hidden folders"
             checked={hidden}
             onChange={(e) => {
               const v = (e.target as HTMLInputElement).checked;

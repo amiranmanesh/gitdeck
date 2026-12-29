@@ -1,5 +1,5 @@
 import { computed, signal } from "@preact/signals";
-import { api, ApiError, setAuthLostHandler } from "./api";
+import { api, ApiError, setAuthLostHandler, setNetHandler } from "./api";
 import type { LabelColor, Layout, Op, RepoView, Summary, Workspace } from "./types";
 
 export type Tab = "graph" | "changes" | "branches";
@@ -127,7 +127,7 @@ export async function loadState() {
       }
     }
   } catch (e) {
-    if (e instanceof ApiError && e.code === "offline") connection.value = "down";
+    if (e instanceof ApiError && e.code === "offline") markDown();
     else if (!(e instanceof ApiError && e.status === 401)) toast("err", (e as Error).message);
   }
 }
@@ -135,6 +135,54 @@ export async function loadState() {
 function patchSummary(id: string, s: Summary) {
   repos.value = repos.value.map((r) => (r.id === id ? { ...r, summary: s } : r));
 }
+
+// ---- connection health -----------------------------------------------------
+// The banner shows while the daemon is unreachable. While it is down we probe
+// it with a growing delay (1s, 2s, 4s, up to 8s) and reload once it answers.
+
+const BEAT_FIRST = 1000;
+const BEAT_MAX = 8000;
+let beatDelay = BEAT_FIRST;
+let beatTimer: number | undefined;
+
+export function markDown() {
+  connection.value = "down";
+  if (beatTimer === undefined) beatTimer = window.setTimeout(probe, beatDelay);
+}
+
+/** Probe now (also the banner's "Retry now"). */
+export async function probe() {
+  if (beatTimer !== undefined) clearTimeout(beatTimer);
+  beatTimer = undefined;
+  try {
+    await api.session(); // success flips us back through the net handler
+  } catch {
+    /* still down: the net handler already scheduled the next probe */
+  }
+  if (connection.value === "down" && beatTimer === undefined) {
+    beatDelay = Math.min(BEAT_MAX, beatDelay * 2);
+    beatTimer = window.setTimeout(probe, beatDelay);
+  }
+}
+
+function recovered() {
+  const wasDown = connection.value === "down";
+  connection.value = "ok";
+  beatDelay = BEAT_FIRST;
+  if (beatTimer !== undefined) clearTimeout(beatTimer);
+  beatTimer = undefined;
+  if (!wasDown) return;
+  toast("ok", "Back online");
+  loadState();
+  bumpTick();
+  sendSub();
+}
+
+setNetHandler((reachable) => {
+  if (reachable) {
+    if (connection.value === "down") recovered();
+  } else if (connection.value !== "down") markDown();
+});
 
 // ---- websocket -------------------------------------------------------------
 
@@ -151,12 +199,8 @@ export function connectWS() {
   ws.onopen = () => {
     const wasDown = retry > 0;
     retry = 0;
-    connection.value = "ok";
     sendSub();
-    if (wasDown) {
-      loadState();
-      bumpTick();
-    }
+    if (wasDown || connection.value === "down") recovered();
   };
   ws.onmessage = (m) => {
     let ev: { t: string; id?: string; s?: Summary };
@@ -172,7 +216,7 @@ export function connectWS() {
   ws.onclose = () => {
     ws = undefined;
     retry++;
-    if (retry > 1) connection.value = "down";
+    if (retry > 1) markDown();
     setTimeout(connectWS, Math.min(8000, 400 * 2 ** Math.min(retry, 5)));
   };
   ws.onerror = () => ws?.close();
@@ -212,10 +256,13 @@ export async function boot() {
   try {
     session.value = await api.session();
   } catch {
-    connection.value = "down";
+    markDown();
     session.value = { authRequired: false, authed: true, version: "" };
   }
+  window.addEventListener("offline", markDown);
+  window.addEventListener("online", () => void probe());
   window.addEventListener("hashchange", () => {
+    detailOpen.value = false; // back/forward and deep links never reopen the overlay
     const h = parseHash();
     if (h.id && h.id !== currentId.value && repos.value.some((r) => r.id === h.id)) selectRepo(h.id, h.tab);
     else if (h.tab && h.tab !== tab.value) tab.value = h.tab;

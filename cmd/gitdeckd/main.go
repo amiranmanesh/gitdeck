@@ -67,14 +67,19 @@ Usage:
   gitdeckd token  [--home DIR]     print the access token (needed when bound beyond localhost)
   gitdeckd version | --version
 
+Environment:
+  GITDECK_HOME   data directory (same as --home)
+  GITDECK_PORT   port to listen on (same as --port; the flag wins)
+
 Config lives in $GITDECK_HOME or ~/Library/Application Support/gitdeck/config.json.
+The flags and variables apply to this run only; they are not written to config.json.
 `)
 }
 
 func loadConfig(fs *flag.FlagSet, args []string) (*config.Config, string, error) {
 	home := fs.String("home", "", "data directory (default $GITDECK_HOME or ~/Library/Application Support/gitdeck)")
 	bind := fs.String("bind", "", "address to listen on (overrides config; non-loopback requires the token)")
-	port := fs.Int("port", 0, "port to listen on (overrides config)")
+	port := fs.Int("port", 0, "port to listen on (overrides $GITDECK_PORT and config)")
 	ui := fs.String("ui", "", "serve the web UI from this directory instead of the embedded copy (development)")
 	if err := fs.Parse(args); err != nil {
 		return nil, "", err
@@ -90,12 +95,16 @@ func loadConfig(fs *flag.FlagSet, args []string) (*config.Config, string, error)
 	if err != nil {
 		return nil, "", err
 	}
-	if *bind != "" {
-		cfg.Bind = *bind
+	// Precedence: --port flag, then GITDECK_PORT, then config.json.
+	envPort, err := config.PortFromEnv(os.Getenv)
+	if err != nil {
+		return nil, "", err
 	}
-	if *port != 0 {
-		cfg.Port = *port
+	p := *port
+	if p == 0 {
+		p = envPort
 	}
+	cfg.Override(*bind, p)
 	uiDir = *ui
 	return cfg, h, nil
 }

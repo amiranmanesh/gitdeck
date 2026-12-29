@@ -98,3 +98,50 @@ func TestLayoutPersistsAndCleans(t *testing.T) {
 		t.Fatalf("stale layout %+v", l)
 	}
 }
+
+func TestPortFromEnv(t *testing.T) {
+	env := func(v string) func(string) string {
+		return func(k string) string {
+			if k == "GITDECK_PORT" {
+				return v
+			}
+			return ""
+		}
+	}
+	for v, want := range map[string]int{"": 0, " 47931 ": 47931, "1": 1, "65535": 65535} {
+		got, err := PortFromEnv(env(v))
+		if err != nil || got != want {
+			t.Errorf("PortFromEnv(%q) = %d, %v; want %d", v, got, err, want)
+		}
+	}
+	for _, v := range []string{"abc", "0", "-5", "65536", "47.9"} {
+		if _, err := PortFromEnv(env(v)); err == nil {
+			t.Errorf("PortFromEnv(%q) should fail", v)
+		}
+	}
+}
+
+func TestOverrideIsNotPersisted(t *testing.T) {
+	home := t.TempDir()
+	c, err := Load(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Override("", 47931)
+	if c.Port != 47931 {
+		t.Fatalf("port = %d, want the override", c.Port)
+	}
+	if _, _, err := c.AddWorkspace(t.TempDir()); err != nil { // forces a save
+		t.Fatal(err)
+	}
+	again, err := Load(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Port != DefaultPort {
+		t.Errorf("config.json now says port %d; an override must not be written back", again.Port)
+	}
+	if len(again.Workspaces) != 1 {
+		t.Errorf("workspace was not saved")
+	}
+}

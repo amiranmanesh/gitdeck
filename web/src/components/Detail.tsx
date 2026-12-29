@@ -1,5 +1,5 @@
 import { signal } from "@preact/signals";
-import { useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import * as A from "../actions";
 import { api } from "../api";
 import { useResource } from "../hooks";
@@ -10,6 +10,7 @@ import { confirm } from "../ui";
 import { copyText, fullDate, plural, splitPath } from "../util";
 import { AiReview } from "./Ai";
 import { Icon } from "./Icon";
+import { ConnectionBanner } from "./Overlays";
 
 const LINE_CAP = 3000;
 
@@ -295,9 +296,33 @@ export function CommitDetail({ hash }: { hash: string }) {
   );
 }
 
+/**
+ * Between 700px and 1279px the pane is an overlay. It starts under the top bar
+ * so the repo name, tabs and Fetch/Pull/Push never get covered; this publishes
+ * where the bar ends as --detail-top (CSS ignores it on phones, where the pane
+ * is a full-screen sheet).
+ */
+function useTopbarOffset() {
+  useEffect(() => {
+    const root = document.documentElement;
+    const bar = document.querySelector<HTMLElement>(".topbar");
+    const set = () => root.style.setProperty("--detail-top", bar ? Math.round(bar.getBoundingClientRect().bottom) + "px" : "0px");
+    set();
+    window.addEventListener("resize", set);
+    const ro = bar && typeof ResizeObserver !== "undefined" ? new ResizeObserver(set) : undefined;
+    if (bar) ro?.observe(bar);
+    return () => {
+      window.removeEventListener("resize", set);
+      ro?.disconnect();
+      root.style.removeProperty("--detail-top");
+    };
+  }, []);
+}
+
 /** Right-hand pane (third column on wide screens, overlay below 1280px). */
 export function Detail() {
   const t = tab.value;
+  useTopbarOffset();
   const close = () => (detailOpen.value = false);
   let body: preact.JSX.Element;
   let title = "Details";
@@ -324,14 +349,12 @@ export function Detail() {
   return (
     <aside class={"detail" + (detailOpen.value ? " open" : "")} aria-label="Details">
       <div class="dtop">
-        <button class="iconbtn only-narrow" aria-label="Close details" onClick={close}>
-          <Icon name="back" />
-        </button>
         <span class="dtitle">{title}</span>
         <button class="iconbtn only-narrow" aria-label="Close details" onClick={close}>
           <Icon name="x" />
         </button>
       </div>
+      <ConnectionBanner class="in-detail" />
       <div class="dscroll">{body}</div>
     </aside>
   );

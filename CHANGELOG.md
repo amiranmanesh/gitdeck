@@ -22,6 +22,12 @@ First public release.
 - **Responsive UI** from 360 px phones to wide desktops, covered by Playwright tests at six viewports.
 - **Release pipeline**: GitHub Actions CI (vet, Go tests, UI build, Playwright smoke, app build) and a tag-driven release workflow that builds a universal (arm64 + x86_64) app and daemon with SHA-256 checksums; `gitdeckd --version`.
 
+### Fixed before release (QA findings)
+- The daemon honours `GITDECK_PORT` and `GITDECK_HOME`, not only `--port`; overrides are never saved to `config.json`.
+- The Details overlay at 700-1279 px no longer covers the top bar: tabs and Fetch/Pull/Push stay visible, and back/forward or a deep link does not reopen it.
+- An offline banner with automatic reconnect (1 s to 8 s backoff) and a **Retry now** button appears when the daemon or an API call is unreachable.
+- Accessible names for the checkboxes in dialogs and the commit form, a visible focus ring on the graph grid, one "Close details" button instead of two, and the commit hash plus copy button stay on one line at 360 px.
+
 ### Known limits
 - The app is ad-hoc signed only and not notarized: see the README for the Gatekeeper step.
 - No interactive rebase, clone, remote add, graph search or branch filter yet.

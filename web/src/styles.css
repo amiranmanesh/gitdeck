@@ -420,8 +420,23 @@ kbd {
     background: rgba(3, 8, 16, 0.5);
   }
 }
-@media (min-width: 1280px) {
+/* Tablet and small laptop: a narrower overlay that starts under the top bar,
+   so the repo name, tabs and Fetch/Pull/Push stay visible and usable. */
+@media (min-width: 700px) and (max-width: 1279px) {
+  .detail {
+    top: var(--detail-top, 0px);
+    width: clamp(360px, 46vw, 520px);
+  }
   .detailscrim {
+    top: var(--detail-top, 0px);
+  }
+  .connbanner.in-detail {
+    display: none;
+  }
+}
+@media (min-width: 1280px) {
+  .detailscrim,
+  .connbanner.in-detail {
     display: none;
   }
 }
@@ -817,6 +832,12 @@ kbd {
   outline: none;
   overscroll-behavior: contain;
 }
+/* The grid is one tab stop and moves with the arrow keys, so it needs a clear
+   ring; inset because the scroll box has no room outside. */
+.gscroll:focus-visible {
+  outline: 2px solid var(--l0);
+  outline-offset: -2px;
+}
 .gspacer {
   position: relative;
   width: 100%;
@@ -1098,9 +1119,31 @@ kbd {
   align-items: center;
   gap: 4px 8px;
 }
+.cmeta {
+  container: cmeta / inline-size;
+}
 .hashfull {
   font-size: 11.5px;
   overflow-wrap: anywhere;
+}
+/* Narrow panel: label above value, and the 40-character hash plus the copy
+   button stay on one line (the hash font shrinks a little if it must). */
+@container cmeta (max-width: 480px) {
+  .cmeta dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .cmeta dd {
+    margin-bottom: 8px;
+  }
+  .cmeta dd:has(.hashfull) {
+    flex-wrap: nowrap;
+  }
+  .hashfull {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    font-size: min(11.5px, calc((100cqw - 36px) / 24));
+  }
 }
 .cactions {
   display: flex;
@@ -1701,6 +1744,13 @@ kbd {
   gap: 8px;
   padding: 8px 14px;
   font-size: 12.5px;
+}
+.connbanner .bmsg {
+  flex: 1;
+  min-width: 0;
+}
+.connbanner .btn {
+  flex: none;
 }
 .banner.warn {
   background: var(--accent-soft);

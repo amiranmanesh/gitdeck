@@ -228,7 +228,7 @@ function CommitBox({ st }: { st: Status }) {
       )}
       <div class="cbrow">
         <label class="check">
-          <input type="checkbox" checked={amend} onChange={(e) => toggleAmend((e.target as HTMLInputElement).checked)} />
+          <input type="checkbox" aria-label="Amend last commit" checked={amend} onChange={(e) => toggleAmend((e.target as HTMLInputElement).checked)} />
           <span>Amend last commit</span>
         </label>
         <button class="linkbtn" onClick={() => A.stashPush()}>

@@ -7,8 +7,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"unicode"
 )
@@ -33,6 +36,42 @@ type Config struct {
 
 	mu   sync.Mutex
 	path string
+
+	// stored* hold what config.json says when Bind/Port were overridden for
+	// this run (flag or environment), so an override is never written back.
+	overridden bool
+	storedBind string
+	storedPort int
+}
+
+// Override sets the listen address and port for this run only. Empty bind
+// and zero port leave the stored value alone. config.json keeps its values.
+func (c *Config) Override(bind string, port int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.overridden {
+		c.overridden, c.storedBind, c.storedPort = true, c.Bind, c.Port
+	}
+	if bind != "" {
+		c.Bind = bind
+	}
+	if port != 0 {
+		c.Port = port
+	}
+}
+
+// PortFromEnv parses GITDECK_PORT. It returns 0 when unset and an error for a
+// value that is not a port number.
+func PortFromEnv(getenv func(string) string) (int, error) {
+	v := strings.TrimSpace(getenv("GITDECK_PORT"))
+	if v == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 || n > 65535 {
+		return 0, fmt.Errorf("GITDECK_PORT=%q is not a port number (1-65535)", v)
+	}
+	return n, nil
 }
 
 // Home returns the data directory ($GITDECK_HOME or ~/Library/Application Support/gitdeck).
@@ -98,7 +137,12 @@ func Load(home string) (*Config, error) {
 }
 
 func (c *Config) saveLocked() error {
-	b, err := json.MarshalIndent(c, "", "  ")
+	out := c
+	if c.overridden {
+		cp := &Config{Bind: c.storedBind, Port: c.storedPort, Token: c.Token, Workspaces: c.Workspaces, AI: c.AI, Layout: c.Layout}
+		out = cp
+	}
+	b, err := json.MarshalIndent(out, "", "  ")
 	if err != nil {
 		return err
 	}
