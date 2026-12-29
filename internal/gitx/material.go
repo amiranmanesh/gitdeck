@@ -29,6 +29,12 @@ type Material struct {
 	Commit    *CommitInfo
 	Files     []FilePatch
 	Truncated bool // the raw patch was cut at the read cap
+
+	Base   string // the revision before the change, "" when there is none
+	Head   string // the commit under review, "" for uncommitted work
+	Staged bool   // only the index was compared
+
+	revs []string // the revision arguments of the diff, to repeat it
 }
 
 const (
@@ -44,13 +50,45 @@ func (r Repo) CommitMaterial(ctx context.Context, hash string) (*Material, error
 		return nil, err
 	}
 	parent := r.parentRev(ctx, ci.Hash)
-	var se string
-	out, err := r.run(ctx, runOpts{maxOut: materialMaxOut, stderr: &se}, "diff", "-M", "-U3", "--no-ext-diff", "--no-color", parent, ci.Hash)
+	m := &Material{Source: "commit", Commit: ci, Base: parent, Head: ci.Hash, revs: []string{parent, ci.Hash}}
+	out, err := r.run(ctx, runOpts{maxOut: materialMaxOut}, diffArgs(m.revs)...)
 	if err != nil {
 		return nil, err
 	}
-	m := &Material{Source: "commit", Commit: ci, Files: SplitPatch(string(out)), Truncated: len(out) >= materialMaxOut}
+	m.Files, m.Truncated = SplitPatch(string(out)), len(out) >= materialMaxOut
 	return m, nil
+}
+
+func diffArgs(revs []string, extra ...string) []string {
+	args := []string{"diff", "-M", "-U3", "--no-ext-diff", "--no-textconv", "--no-color"}
+	return append(append(args, extra...), revs...)
+}
+
+// FunctionPatches repeats the diff of m with every hunk widened to the whole function
+// around it, keyed by path. attributesFile and config teach git where functions start.
+// Untracked files are not included: their patch already is the whole file.
+func (r Repo) FunctionPatches(ctx context.Context, m *Material, attributesFile string, config ...string) (map[string]string, error) {
+	var args []string
+	if attributesFile != "" {
+		args = append(args, "-c", "core.attributesFile="+attributesFile)
+	}
+	for _, c := range config {
+		args = append(args, "-c", c)
+	}
+	args = append(args, diffArgs(m.revs, "--function-context")...)
+	out, err := r.run(ctx, runOpts{maxOut: materialMaxOut}, args...)
+	if err != nil {
+		return nil, err
+	}
+	res := map[string]string{}
+	files := SplitPatch(string(out))
+	if len(out) >= materialMaxOut && len(files) > 0 {
+		files = files[:len(files)-1] // the last one is cut in the middle
+	}
+	for _, f := range files {
+		res[f.Path] = f.Patch
+	}
+	return res, nil
 }
 
 // WorkMaterial returns the patches of the working tree.
@@ -67,22 +105,24 @@ func (r Repo) WorkMaterial(ctx context.Context, scope string) (*Material, error)
 			scope = "staged"
 		}
 	}
-	args := []string{"diff", "-M", "-U3", "--no-ext-diff", "--no-color"}
 	m := &Material{Source: "working tree"}
+	if !st.Unborn {
+		m.Base = "HEAD"
+	}
 	switch scope {
 	case "staged":
-		m.Source = "staged"
-		args = append(args, "--cached")
+		m.Source, m.Staged = "staged", true
+		m.revs = []string{"--cached"}
 	case "all":
 		if st.Unborn {
-			args = append(args, "--cached") // nothing to compare with yet: the index is all there is
+			m.revs = []string{"--cached"} // nothing to compare with yet: the index is all there is
 		} else {
-			args = append(args, "HEAD")
+			m.revs = []string{"HEAD"}
 		}
 	default:
 		return nil, fmt.Errorf("unknown scope %q", scope)
 	}
-	out, err := r.run(ctx, runOpts{maxOut: materialMaxOut}, args...)
+	out, err := r.run(ctx, runOpts{maxOut: materialMaxOut}, diffArgs(m.revs)...)
 	if err != nil {
 		return nil, err
 	}

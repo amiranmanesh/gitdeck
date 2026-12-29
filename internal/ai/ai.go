@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
@@ -26,6 +27,7 @@ type Request struct {
 	Provider string // optional overrides of the saved settings
 	Model    string
 	Refresh  bool // skip the cache
+	NoDocs   bool // the owner keeps this repository's documents to themselves
 }
 
 // Result is what the UI shows.
@@ -43,12 +45,28 @@ type Result struct {
 	Cached     bool     `json:"cached,omitempty"`
 	Hash       string   `json:"hash,omitempty"`
 	Source     string   `json:"source,omitempty"` // what was read: commit, staged, working tree
+
+	Findings []Finding `json:"findings,omitempty"`
+	Checked  bool      `json:"checked,omitempty"` // the answer had findings sections to verify
+	Seen     *Seen     `json:"seen,omitempty"`    // review only
 }
+
+// Seen is what a review was based on.
+type Seen struct {
+	Files       []SeenFile `json:"files"`
+	Docs        []Doc      `json:"docs"`
+	DocsOff     bool       `json:"docsOff,omitempty"`
+	ReadCut     bool       `json:"readCut,omitempty"` // the change was too large to read in full
+	PromptBytes int        `json:"promptBytes"`
+}
+
+const maxSeenFiles = 300
 
 // Service runs the CLIs. It is safe for concurrent use.
 type Service struct {
 	Settings func() Settings
 	workDir  string
+	attrs    string // git attributes that teach the diff where functions start
 	sem      chan struct{}
 
 	mu       sync.Mutex
@@ -65,8 +83,46 @@ func New(workDir string, settings func() Settings) (*Service, error) {
 	if err := os.MkdirAll(workDir, 0o700); err != nil {
 		return nil, err
 	}
-	return &Service{Settings: settings, workDir: workDir, sem: make(chan struct{}, 2), cache: map[string]*Result{}}, nil
+	attrs := workDir + "-gitattributes"
+	if err := os.WriteFile(attrs, []byte(funcAttributes), 0o600); err != nil {
+		return nil, err
+	}
+	return &Service{Settings: settings, workDir: workDir, attrs: attrs, sem: make(chan struct{}, 2), cache: map[string]*Result{}}, nil
 }
+
+const funcAttributes = `*.go diff=golang
+*.py diff=python
+*.rs diff=rust
+*.rb diff=ruby
+*.java diff=java
+*.kt diff=kotlin
+*.php diff=php
+*.cs diff=csharp
+*.c diff=cpp
+*.h diff=cpp
+*.cc diff=cpp
+*.cpp diff=cpp
+*.m diff=objc
+*.sh diff=bash
+*.css diff=css
+*.js diff=gitdeckjs
+*.jsx diff=gitdeckjs
+*.mjs diff=gitdeckjs
+*.cjs diff=gitdeckjs
+*.ts diff=gitdeckjs
+*.tsx diff=gitdeckjs
+`
+
+// Git has no built-in rule for JavaScript and TypeScript. Lines starting with "!" are never
+// the start of a function; the others are.
+var jsFunctions = "diff.gitdeckjs.xfuncname=" + strings.Join([]string{
+	`!^[[:space:]]*(if|else|for|while|switch|catch|do|return)([^A-Za-z0-9_$]|$)`,
+	`!^[[:space:]]*use[A-Z][A-Za-z0-9]*[[:space:]]*\(`,
+	`^[[:space:]]*(export[[:space:]]+)?(default[[:space:]]+)?(declare[[:space:]]+)?(abstract[[:space:]]+)?(async[[:space:]]+)?(function\*?|class|interface|enum|namespace)[[:space:]].*`,
+	`^(export[[:space:]]+)?(default[[:space:]]+)?(const|let|var|type)[[:space:]]+[A-Za-z0-9_$]+.*(=>|\{|\()[[:space:]]*$`,
+	`^[[:space:]]*((public|private|protected|static|async|override|readonly|get|set)[[:space:]]+)*[A-Za-z_$#][A-Za-z0-9_$]*[[:space:]]*(<[^>]*>)?\([^;]*\)[^;=]*\{[[:space:]]*$`,
+	`^[[:space:]]*(describe|it|test)(\.[a-z]+)?\(.*`,
+}, "\n")
 
 const provTTL = 45 * time.Second
 
@@ -200,9 +256,29 @@ func (s *Service) Run(ctx context.Context, rq Request) (*Result, error) {
 		return nil, &Error{Code: CodeNoChanges, Msg: "There are no changes to look at."}
 	}
 
+	in := PromptInput{Task: rq.Task, Mode: rq.Mode, Lang: lang, Style: style, Material: mat}
+	if st, e := rq.Repo.Status(ctx, gitx.StatusOpts{}); e == nil {
+		in.Branch = st.Branch
+	}
+	if rq.Task == TaskCommitMessage {
+		in.Recent = rq.Repo.RecentSubjects(ctx, 8)
+	} else {
+		if !rq.NoDocs {
+			total := 24 << 10
+			if rq.Mode == ModeFull {
+				total = 32 << 10
+			}
+			in.Docs = collectDocs(ctx, rq.Repo, mat, total)
+		}
+		// a diff that cannot be widened still gets reviewed with its plain context
+		in.Functions, _ = rq.Repo.FunctionPatches(ctx, mat, s.attrs, jsFunctions)
+	}
+	built := BuildPrompt(in)
+
 	key := ""
 	if immutable && mat.Commit != nil {
-		key = strings.Join([]string{rq.Repo.Path, mat.Commit.Hash, rq.Task, rq.Mode, prov.ID, model, lang, style}, "\x00")
+		sum := sha256.Sum256([]byte(strings.Join([]string{rq.Repo.Path, mat.Commit.Hash, prov.ID, model, built.Prompt}, "\x00")))
+		key = string(sum[:])
 		if !rq.Refresh {
 			s.mu.Lock()
 			if r, ok := s.cache[key]; ok {
@@ -214,15 +290,6 @@ func (s *Service) Run(ctx context.Context, rq Request) (*Result, error) {
 			s.mu.Unlock()
 		}
 	}
-
-	in := PromptInput{Task: rq.Task, Mode: rq.Mode, Lang: lang, Style: style, Material: mat}
-	if st, e := rq.Repo.Status(ctx, gitx.StatusOpts{}); e == nil {
-		in.Branch = st.Branch
-	}
-	if rq.Task == TaskCommitMessage {
-		in.Recent = rq.Repo.RecentSubjects(ctx, 8)
-	}
-	built := BuildPrompt(in)
 
 	select {
 	case s.sem <- struct{}{}:
@@ -249,12 +316,23 @@ func (s *Service) Run(ctx context.Context, rq Request) (*Result, error) {
 		res.Text = CleanMessage(raw)
 	} else {
 		res.Risk, res.Text = ParseRisk(raw)
+		res.Text, res.Findings, res.Checked = ParseFindings(res.Text)
+		verifyFindings(res.Findings, built.Sent, func(p string) (string, bool) {
+			return changedFile(ctx, rq.Repo, mat, p)
+		})
+		res.Seen = &Seen{Files: built.Files, Docs: in.Docs, DocsOff: rq.NoDocs, ReadCut: mat.Truncated, PromptBytes: len(built.Prompt)}
+		if len(res.Seen.Files) > maxSeenFiles {
+			res.Seen.Files = res.Seen.Files[:maxSeenFiles]
+		}
+		if res.Seen.Docs == nil {
+			res.Seen.Docs = []Doc{}
+		}
 	}
 	res.Source = mat.Source
 	if mat.Commit != nil {
 		res.Hash = mat.Commit.Hash
 	}
-	if res.Text == "" {
+	if res.Text == "" && len(res.Findings) == 0 {
 		return nil, &Error{Code: CodeFailed, Msg: prov.Name + " returned an empty answer."}
 	}
 	if key != "" {
@@ -271,4 +349,36 @@ func (s *Service) Run(ctx context.Context, rq Request) (*Result, error) {
 		s.mu.Unlock()
 	}
 	return res, nil
+}
+
+// changedFile returns a file of the change as it is after it (before it, when it was
+// deleted), redacted like the prompt.
+func changedFile(ctx context.Context, repo gitx.Repo, m *gitx.Material, p string) (string, bool) {
+	if SensitivePath(p) {
+		return "", false
+	}
+	deleted := false
+	for _, f := range m.Files {
+		if f.Path == p {
+			deleted = f.Status == "D"
+		}
+	}
+	var text string
+	var ok bool
+	switch {
+	case deleted:
+		if m.Base != "" {
+			text, ok = readAtRev(ctx, repo, m.Base, p)
+		}
+	case m.Head != "":
+		text, ok = readAtRev(ctx, repo, m.Head, p)
+	case m.Staged:
+		text, ok = readAtRev(ctx, repo, "", p)
+	default:
+		text, ok = readWorktree(repo.Path, p)
+	}
+	if !ok {
+		return "", false
+	}
+	return Redact(text), true
 }
