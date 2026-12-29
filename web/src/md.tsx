@@ -3,7 +3,7 @@ import type { ComponentChild } from "preact";
 // A small, safe Markdown renderer for the AI reports. It builds elements (never raw HTML),
 // so nothing a model or a repository says can inject markup.
 
-function inline(s: string, key: string): ComponentChild[] {
+export function inline(s: string, key: string): ComponentChild[] {
   const out: ComponentChild[] = [];
   const re = /(`[^`\n]+`|\*\*[^*\n]+\*\*|__[^_\n]+__)/g;
   let last = 0;

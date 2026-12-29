@@ -113,28 +113,32 @@ func (s *Server) handleAI(w http.ResponseWriter, r *http.Request, e *RepoEntry) 
 	// r.Context() is cancelled when the browser aborts the request, which kills the CLI.
 	res, err := s.ai.Run(r.Context(), ai.Request{
 		Repo: e.Repo(), Task: in.Task, Mode: in.Mode, Target: in.Target,
-		Provider: in.Provider, Model: in.Model, Refresh: in.Refresh,
+		Provider: in.Provider, Model: in.Model, Refresh: in.Refresh, NoDocs: !s.cfg.SendDocs(e.ID),
 	})
 	if err != nil {
-		var ae *ai.Error
-		switch {
-		case errors.As(err, &ae):
-			status := http.StatusBadGateway
-			switch ae.Code {
-			case ai.CodeBadRequest:
-				status = http.StatusBadRequest
-			case ai.CodeNoChanges:
-				status = http.StatusUnprocessableEntity
-			case ai.CodeUnavailable:
-				status = http.StatusFailedDependency
-			}
-			writeJSON(w, status, map[string]string{"error": ae.Msg, "code": ae.Code, "hint": ae.Hint})
-		case errors.Is(err, context.Canceled):
-			// the client went away; nothing to answer
-		default:
-			writeErr(w, http.StatusInternalServerError, "git", errText(err))
-		}
+		writeAIErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+func writeAIErr(w http.ResponseWriter, err error) {
+	var ae *ai.Error
+	switch {
+	case errors.As(err, &ae):
+		status := http.StatusBadGateway
+		switch ae.Code {
+		case ai.CodeBadRequest:
+			status = http.StatusBadRequest
+		case ai.CodeNoChanges:
+			status = http.StatusUnprocessableEntity
+		case ai.CodeUnavailable:
+			status = http.StatusFailedDependency
+		}
+		writeJSON(w, status, map[string]string{"error": ae.Msg, "code": ae.Code, "hint": ae.Hint})
+	case errors.Is(err, context.Canceled):
+		// the client went away; nothing to answer
+	default:
+		writeErr(w, http.StatusInternalServerError, "git", errText(err))
+	}
 }

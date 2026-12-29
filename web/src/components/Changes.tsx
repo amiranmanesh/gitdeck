@@ -1,7 +1,7 @@
 import { signal } from "@preact/signals";
 import { useState } from "preact/hooks";
 import * as A from "../actions";
-import { aiRuns, cancelAi, clearAi, msgKey, runAi } from "../ai";
+import { aiRuns, cancelAi, clearAi, msgKey, openContext, runAi } from "../ai";
 import { api } from "../api";
 import { useResource } from "../hooks";
 import { currentId, detailOpen, runOp, selectedFile, toast, type FileKind } from "../store";
@@ -184,6 +184,8 @@ function CommitBox({ st }: { st: Status }) {
     openMenuFor(el, [
       { label: "Quick summary", hint: "short", onClick: () => openReview(id, "work", "brief", "Review of uncommitted changes") },
       { label: "Full report", hint: "detailed", onClick: () => openReview(id, "work", "full", "Review of uncommitted changes") },
+      { sep: true, label: "" },
+      { label: "Review context…", onClick: () => openContext(id) },
     ]);
 
   const hint = st.conflicted.length

@@ -2182,6 +2182,388 @@ kbd {
   }
 }
 
+/* ---- AI: findings, what the AI saw ------------------------------------------------ */
+
+.aictxbtn {
+  align-self: flex-start;
+}
+.aimtools {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+.aiwarn {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--l5);
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.aifinds {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.aifinds h4 {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.aifind {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--danger);
+  border-radius: 8px;
+  background: var(--bg);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.aifinds.question .aifind {
+  border-left-color: var(--l0);
+}
+.aifind.unverified {
+  border-left-style: dashed;
+}
+.aifind p {
+  margin: 0;
+}
+.aifind code,
+.aiquote {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.aiwhere {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--muted);
+  text-align: left;
+}
+.aiquote {
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.aicheck {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.aicheck.ok .ic {
+  color: var(--ok);
+}
+.aibadge {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+}
+.aibadge.ok {
+  color: var(--ok);
+}
+.aibadge.warn {
+  color: var(--l5);
+}
+.aibadge.off {
+  color: var(--muted);
+}
+.aiseen {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.aiseen summary {
+  padding: 8px 0;
+  cursor: pointer;
+  font-weight: 650;
+}
+.aiseen[open] {
+  padding-bottom: 8px;
+}
+.aiseen h5 {
+  margin: 8px 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.aiseen ul,
+.ctxdraft ul {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+}
+.aiseen li,
+.ctxdraft li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--line);
+}
+.aipath {
+  font-family: var(--mono);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---- the review context editor ----------------------------------------------------- */
+
+.ctxmodal {
+  width: min(880px, 100%);
+  height: min(90dvh, 900px);
+  overflow: hidden;
+}
+.ctxbody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 2px;
+}
+.ctxbody > *,
+.ctxside > *,
+.ctxmain > * {
+  flex: none;
+  margin: 0;
+}
+.ctxside,
+.ctxmain {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+@media (min-width: 1024px) {
+  /* room for two columns: the editor keeps the full height */
+  .ctxmodal {
+    width: min(1140px, 100%);
+  }
+  .ctxbody {
+    display: grid;
+    grid-template-columns: 340px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 14px;
+    overflow: hidden;
+  }
+  .ctxside,
+  .ctxmain {
+    min-height: 0;
+    overflow: auto;
+    padding-right: 2px;
+  }
+  .ctxmain > .ced,
+  .ctxmain > .cdiff {
+    flex: 1 0 auto;
+  }
+}
+.ctxmeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ctxmeta code {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.ctxmeta .over {
+  color: var(--danger);
+  font-weight: 650;
+}
+.ctxdocs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.ctxgen {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ctxmodel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 220px;
+  max-width: 380px;
+  min-width: 0;
+}
+.ctxmodel select {
+  width: 100%;
+  min-width: 0;
+}
+.ctxgen .aiprog {
+  flex: 1 1 260px;
+}
+.ctxdraft {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent-soft);
+  font-size: 12px;
+}
+.ctxdraft p {
+  margin: 0;
+}
+.ctxdraft details,
+.ctxdraft ul {
+  width: 100%;
+}
+.ctxdraft summary {
+  cursor: pointer;
+}
+.ctxwarns {
+  border: 1px solid var(--l5);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.ctxwarns summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.ctxwarns ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+.ced {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  background: var(--bg);
+  min-height: 260px;
+}
+.ced:focus-within {
+  border-color: var(--accent);
+}
+.ced > pre,
+.ced > textarea {
+  grid-area: 1 / 1;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  padding: 10px;
+  border: 0;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.55;
+  letter-spacing: 0;
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ced > textarea {
+  height: 100%;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--text);
+}
+/* bold or italic glyphs would wrap differently from the textarea */
+.ced pre * {
+  font-style: normal;
+  font-weight: 400;
+}
+.cdiff {
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  background: var(--bg);
+  min-height: 260px;
+  padding: 8px 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cdiff > * {
+  padding: 0 10px 0 24px;
+  text-indent: -14px;
+}
+.cdiff .sign {
+  display: inline-block;
+  width: 14px;
+  text-indent: 0;
+  color: var(--muted);
+}
+.cdiff .add {
+  background: var(--add-bg);
+}
+.cdiff .del {
+  background: var(--del-bg);
+}
+.ctxfoot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.ctxfoot p {
+  width: 100%;
+}
+@media (pointer: coarse), (max-width: 639px) {
+  /* 16px keeps phones from zooming into the editor */
+  .ced > pre,
+  .ced > textarea {
+    font-size: 16px;
+  }
+  .ctxmodel select {
+    font-size: 16px;
+    min-height: 36px;
+  }
+  .aiseen summary,
+  .ctxwarns summary,
+  .ctxdraft summary {
+    min-height: 32px;
+  }
+}
+@media (max-width: 639px) {
+  .ctxmodal {
+    height: calc(100dvh - 16px);
+    max-height: calc(100dvh - 16px);
+    padding: 12px;
+  }
+  .scrim:has(.ctxmodal) {
+    padding: 8px;
+  }
+  .ctxfoot .btn {
+    flex: 1;
+  }
+}
+
 /* ---- sidebar management: fold, hide, reorder, labels ------------------------------ */
 
 .sr-only {

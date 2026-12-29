@@ -33,6 +33,8 @@ type Config struct {
 	Workspaces []Workspace `json:"workspaces"`
 	AI         AISettings  `json:"ai"`
 	Layout     Layout      `json:"layout"`
+	// DocsOff holds the repositories (by registry id) whose project docs are not sent to the AI.
+	DocsOff map[string]bool `json:"docsOff,omitempty"`
 
 	mu   sync.Mutex
 	path string
@@ -139,7 +141,7 @@ func Load(home string) (*Config, error) {
 func (c *Config) saveLocked() error {
 	out := c
 	if c.overridden {
-		cp := &Config{Bind: c.storedBind, Port: c.storedPort, Token: c.Token, Workspaces: c.Workspaces, AI: c.AI, Layout: c.Layout}
+		cp := &Config{Bind: c.storedBind, Port: c.storedPort, Token: c.Token, Workspaces: c.Workspaces, AI: c.AI, Layout: c.Layout, DocsOff: c.DocsOff}
 		out = cp
 	}
 	b, err := json.MarshalIndent(out, "", "  ")
@@ -370,5 +372,27 @@ func (c *Config) SetAI(a AISettings) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.AI = a
+	return c.saveLocked()
+}
+
+// SendDocs reports whether project docs go to the AI for a repository (the default).
+func (c *Config) SendDocs(repo string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return !c.DocsOff[repo]
+}
+
+// SetSendDocs stores that choice.
+func (c *Config) SetSendDocs(repo string, send bool) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if send {
+		delete(c.DocsOff, repo)
+	} else {
+		if c.DocsOff == nil {
+			c.DocsOff = map[string]bool{}
+		}
+		c.DocsOff[repo] = true
+	}
 	return c.saveLocked()
 }

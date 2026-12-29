@@ -1,4 +1,4 @@
-import type { AiInfo, AiRequest, AiResult, AiSettings, CommitInfo, FileContent, FileDiff, FileList, FsResp, GraphPage, Layout, Op, Refs, StateResp, Status, TreeResp } from "./types";
+import type { AiInfo, AiRequest, AiResult, AiSettings, CommitInfo, ContextDraft, ContextView, ContextWarning, FileContent, FileDiff, FileList, FsResp, GraphPage, Layout, Op, Refs, StateResp, Status, TreeResp } from "./types";
 
 export class ApiError extends Error {
   code: string;
@@ -60,6 +60,13 @@ const q = (o: Record<string, string | number | undefined>) =>
     .join("&");
 
 export const api = {
+  context: (id: string) => req<ContextView>("GET", `/api/repos/${id}/context`),
+  saveContext: (id: string, content: string, baseHash: string) => req<ContextView>("PUT", `/api/repos/${id}/context`, { content, baseHash }),
+  checkContext: (id: string, content: string, signal?: AbortSignal) =>
+    req<{ warnings: ContextWarning[] }>("POST", `/api/repos/${id}/context/validate`, { content }, signal),
+  sendDocs: (id: string, send: boolean) => req<{ sendDocs: boolean }>("PUT", `/api/repos/${id}/context/docs`, { send }),
+  generateContext: (id: string, provider: string, model: string, signal: AbortSignal) =>
+    req<ContextDraft>("POST", `/api/repos/${id}/context/generate`, { provider, model }, signal),
   session: () => req<{ authRequired: boolean; authed: boolean; version: string }>("GET", "/api/session"),
   login: (token: string) => req<{ ok: boolean }>("POST", "/api/login", { token }),
   logout: () => req<{ ok: boolean }>("POST", "/api/logout"),

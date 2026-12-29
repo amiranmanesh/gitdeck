@@ -1,8 +1,13 @@
 import { signal } from "@preact/signals";
 import { api, ApiError } from "./api";
-import { toast as runOpToast } from "./store";
+import { currentId, toast as runOpToast } from "./store";
 import type { AiInfo, AiProvider, AiRequest, AiResult, AiSettings } from "./types";
 import { ask, openMenuFor, type MenuItem } from "./ui";
+
+/** The repository whose review context editor is open, or "". */
+export const contextFor = signal("");
+
+export const openContext = (repoId: string) => (contextFor.value = repoId);
 
 // ---- providers and settings ------------------------------------------------------
 
@@ -82,6 +87,8 @@ export async function openModelMenu(el: Element) {
     }
     items.push({ sep: true, label: "" });
   }
+  const repo = currentId.value;
+  if (repo) items.push({ label: "Review context…", onClick: () => openContext(repo) });
   items.push({ label: "AI settings…", onClick: () => openAiSettings() });
   openMenuFor(el, items);
 }
@@ -106,7 +113,7 @@ export async function openAiSettings() {
   const custom = !known && s.provider ? s.model : "";
   const v = await ask({
     title: "AI settings",
-    message: "GitDeck talks to the Claude Code or Codex command line tool that is already signed in on this Mac. No API key is needed. The changes you ask about (never files like .env or keys) are sent to the provider you pick.",
+    message: "GitDeck talks to the Claude Code or Codex command line tool that is already signed in on this Mac. No API key is needed. The changes you ask about are sent to the provider you pick, never files like .env or keys. Reviews also send the project's docs (README, AGENTS.md and similar) unless you turn that off under Review context.",
     submit: "Save",
     fields: [
       { name: "pick", label: "Provider and model", type: "select", value: `${s.provider}|${known ? s.model : ""}`, options },

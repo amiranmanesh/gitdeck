@@ -162,3 +162,33 @@ func (r Repo) File(ctx context.Context, rev, p string) (*FileContent, error) {
 	fc.Content = string(out)
 	return fc, nil
 }
+
+// WorkFiles lists the files of the working tree: tracked ones, and with untracked also the
+// new ones that are not ignored.
+func (r Repo) WorkFiles(ctx context.Context, untracked bool) ([]string, error) {
+	args := []string{"ls-files", "-z", "--cached"}
+	if untracked {
+		args = append(args, "--others", "--exclude-standard")
+	}
+	out, err := r.run(ctx, runOpts{maxOut: 8 << 20}, args...)
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, p := range bytes.Split(out, []byte{0}) {
+		if len(p) == 0 {
+			continue
+		}
+		if len(files) >= maxFileList {
+			break
+		}
+		files = append(files, string(p))
+	}
+	return files, nil
+}
+
+// Ignored reports whether git ignores a path.
+func (r Repo) Ignored(ctx context.Context, p string) bool {
+	_, err := r.read(ctx, "check-ignore", "-q", "--", p)
+	return err == nil
+}

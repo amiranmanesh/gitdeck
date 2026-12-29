@@ -49,6 +49,11 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/ai/providers", s.handleAIProviders)
 	mux.HandleFunc("PUT /api/ai/settings", s.handleAISettings)
 	mux.HandleFunc("POST /api/repos/{id}/ai", s.repo(s.handleAI))
+	mux.HandleFunc("GET /api/repos/{id}/context", s.repo(s.handleContext))
+	mux.HandleFunc("PUT /api/repos/{id}/context", s.repo(s.handleContextSave))
+	mux.HandleFunc("POST /api/repos/{id}/context/validate", s.repo(s.handleContextValidate))
+	mux.HandleFunc("PUT /api/repos/{id}/context/docs", s.repo(s.handleContextDocs))
+	mux.HandleFunc("POST /api/repos/{id}/context/generate", s.repo(s.handleContextGenerate))
 }
 
 func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {

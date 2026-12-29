@@ -256,6 +256,80 @@ export interface AiResult {
   cached?: boolean;
   hash?: string;
   source?: string;
+  findings?: AiFinding[];
+  checked?: boolean;
+  seen?: AiSeen;
+}
+
+/** A finding of the review; verified means its quoted line was found in the code. */
+export interface AiFinding {
+  kind: "definite" | "question";
+  text: string;
+  file?: string;
+  line?: number;
+  quote?: string;
+  verified: boolean;
+  where?: "diff" | "file";
+}
+
+export interface AiSeenFile {
+  path: string;
+  status: string;
+  add: number;
+  del: number;
+  kind: "code" | "test" | "docs";
+  state: "full" | "cut" | "skipped";
+  reason?: string;
+  context?: "function" | "lines";
+  bytes?: number;
+}
+
+export interface AiDoc {
+  path: string;
+  kind: string;
+  bytes: number;
+  sent: number;
+  truncated?: boolean;
+  unverified?: boolean;
+  note?: string;
+}
+
+export interface AiSeen {
+  files: AiSeenFile[];
+  docs: AiDoc[];
+  docsOff?: boolean;
+  readCut?: boolean;
+  promptBytes: number;
+}
+
+// ---- the review context file (.gitdeck/review.md) ------------------------------
+
+export interface ContextWarning {
+  code: string;
+  message: string;
+  line?: number;
+}
+
+export interface ContextView {
+  path: string;
+  exists: boolean;
+  content: string;
+  hash: string;
+  template: string;
+  sendDocs: boolean;
+  ignored: boolean;
+  warnings: ContextWarning[];
+  maxBytes: number;
+}
+
+export interface ContextDraft {
+  content: string;
+  files: { path: string; bytes: number; truncated?: boolean }[];
+  warnings: ContextWarning[];
+  provider: string;
+  providerId: string;
+  model: string;
+  ms: number;
 }
 
 export interface TreeEntry {

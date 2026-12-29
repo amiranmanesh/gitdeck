@@ -11,7 +11,9 @@ for a in "$@"; do
   prev="$a"
 done
 prompt="$(cat)"
-if [[ "$prompt" == *"RISK: low"* ]]; then
+if [[ "$prompt" == *"You are writing .gitdeck/review.md"* ]]; then
+  printf '# Review context\n\n## Project summary\nFake Codex draft (model=%s).\n' "$model" > "$out"
+elif [[ "$prompt" == *"RISK: low"* ]]; then
   printf 'RISK: low\n## What happened\nFake Codex review (model=%s). Small change.\n\n## Sensitive spots\nNone found.\n\n## Risk\nLow.\n' "$model" > "$out"
 else
   printf 'chore: codex says hi (%s)' "$model" > "$out"

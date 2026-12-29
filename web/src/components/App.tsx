@@ -3,6 +3,8 @@ import { useMedia } from "../hooks";
 import { WIDE, connection, current, detailCollapsed, detailOpen, detailW, loaded, repos, scanning, session, sidebarOpen, switcherOpen, tab, workspaces } from "../store";
 import { dialog, folderPicker, menu } from "../ui";
 import { AiModal, aiModal } from "./Ai";
+import { ContextEditor } from "./ContextEditor";
+import { contextFor } from "../ai";
 import { Branches } from "./Branches";
 import { Changes } from "./Changes";
 import { Detail } from "./Detail";
@@ -67,7 +69,7 @@ export function App() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         switcherOpen.value = !switcherOpen.value;
-      } else if (e.key === "Escape" && !aiModal.value && !dialog.value && !menu.value && !folderPicker.value && !switcherOpen.value) {
+      } else if (e.key === "Escape" && !aiModal.value && !contextFor.value && !dialog.value && !menu.value && !folderPicker.value && !switcherOpen.value) {
         if (detailOpen.value) detailOpen.value = false;
         else if (sidebarOpen.value) sidebarOpen.value = false;
       }
@@ -111,6 +113,7 @@ export function App() {
       {hasDetail && !folded && <Detail />}
       {hasDetail && detailOpen.value && <div class="detailscrim" onClick={() => (detailOpen.value = false)} />}
       <AiModal />
+      <ContextEditor />
       <Dialog />
       <MenuLayer />
       <Switcher />
