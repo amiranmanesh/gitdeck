@@ -6,31 +6,49 @@ package ai
 import (
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
+// Endings of keys and key stores. They count after any dot, so server.pem.bak,
+// tls.key.old and release.keystore.2024 are covered too.
+var keyParts = map[string]bool{"pem": true, "key": true, "p12": true, "pfx": true, "keystore": true, "jks": true, "kdbx": true, "gpg": true, "asc": true}
+
+var (
+	templateName = regexp.MustCompile(`\.(example|sample|template|dist|defaults)$`)
+	backupEnding = regexp.MustCompile(`(~|[._-](bak|backup|old|orig|save|swp|tmp|copy))+$`)
+)
+
 // SensitivePath reports whether a file name suggests secrets, in which case its
-// content is never sent to a model (only the name and the line counts are).
+// content is never sent to a model (only the name and the line counts are). It is the
+// one rule behind reviews, commit messages and "Generate from code".
 func SensitivePath(p string) bool {
-	base := strings.ToLower(path.Base(p))
-	switch {
-	case strings.HasPrefix(base, ".env"):
-		for _, ok := range []string{".example", ".sample", ".template", ".dist", ".defaults"} {
-			if strings.HasSuffix(base, ok) {
-				return false
-			}
+	lp := strings.ToLower(p)
+	for _, dir := range strings.Split(path.Dir(lp), "/") {
+		if dir == "secrets" || dir == ".secrets" {
+			return true
 		}
+	}
+	base := path.Base(lp)
+	plain := backupEnding.ReplaceAllString(base, "") // the name a backup was made of
+	parts := strings.Split(plain, ".")
+	switch {
+	case strings.HasPrefix(base, ".env") && templateName.MatchString(base):
+		return false
+	// .env.local, prod.env, docker.env, app.env.production, myenv
+	case strings.HasPrefix(base, ".env"), strings.HasSuffix(plain, "env"), slices.Contains(parts[1:], "env") && !templateName.MatchString(base):
 		return true
 	case strings.HasPrefix(base, "id_rsa"), strings.HasPrefix(base, "id_ed25519"), strings.HasPrefix(base, "id_ecdsa"), strings.HasPrefix(base, "id_dsa"):
 		return !strings.HasSuffix(base, ".pub")
 	case strings.HasPrefix(base, "secrets."), strings.HasPrefix(base, "secret."), strings.HasPrefix(base, "credentials"):
 		return true
 	}
-	switch path.Ext(base) {
-	case ".pem", ".key", ".p12", ".pfx", ".keystore", ".jks", ".kdbx", ".gpg", ".asc":
-		return true
+	for _, part := range parts[1:] {
+		if keyParts[part] {
+			return true
+		}
 	}
-	switch base {
+	switch plain {
 	case ".npmrc", ".netrc", ".pgpass", ".htpasswd", "token", "tokens.json":
 		return true
 	}
@@ -50,12 +68,148 @@ var redactors = []struct {
 	{regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}\b`), "[REDACTED JWT]"},
 	{regexp.MustCompile(`(?i)((?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)["']?\s*[:=]\s*["'])([^"'\s]{8,})(["'])`), "${1}[REDACTED]${3}"},
 	{regexp.MustCompile(`(?i)(://[^/\s:@]+:)([^/\s@]{4,})(@)`), "${1}[REDACTED]${3}"},
+	// "Authorization: Bearer x", also as a header name and value in code
+	{regexp.MustCompile("(?i)(authorization[\"'`]?[ \t]*[:=,][ \t]*[\"'`]?(?:bearer|basic|token)[ \t]+)([A-Za-z0-9._~+/=-]{8,})"), "${1}[REDACTED]"},
+}
+
+// How assignments are read, which depends on what kind of text they are in.
+type textKind int
+
+const (
+	proseText textKind = iota // documents, commit messages, scripts and anything unknown
+	dataText                  // configuration: every value is a literal
+	codeText                  // source code: an unquoted value is mostly a name, not a secret
+)
+
+var kindByExt = map[string]textKind{}
+
+func init() {
+	for _, e := range strings.Fields(".yml .yaml .toml .ini .conf .cfg .properties .json .tfvars") {
+		kindByExt[e] = dataText
+	}
+	for _, e := range strings.Fields(".go .js .jsx .ts .tsx .mjs .cjs .py .rb .java .kt .kts .swift .rs .c .h .cc .cpp .hpp .cs .php .scala .m .mm .dart .vue .svelte") {
+		kindByExt[e] = codeText
+	}
 }
 
 // Redact masks well-known secret shapes in text that is about to leave the machine.
-func Redact(s string) string {
+func Redact(s string) string { return redact(s, proseText) }
+
+// redactFile is Redact for the content or the patch of the file at p.
+func redactFile(p, s string) string { return redact(s, kindByExt[strings.ToLower(path.Ext(p))]) }
+
+func redact(s string, kind textKind) string {
 	for _, r := range redactors {
 		s = r.re.ReplaceAllString(s, r.with)
 	}
-	return s
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = redactAssignments(l, kind)
+	}
+	return strings.Join(lines, "\n")
+}
+
+var (
+	// NAME=value, NAME: value and friends, where the name says the value is secret
+	secretAssign = regexp.MustCompile("(?i)([a-z0-9_.-]*(?:password|passwd|secret|token|api[_-]?key|private[_-]?key|access[_-]?key)[a-z0-9_.-]*)" +
+		"(\\\\?[\"'`]?\\]?[ \t]*)(::=|:=|\\?=|\\+=|=>|=|:)([ \t]*)")
+	envKey      = regexp.MustCompile(`^[-.]*[A-Z0-9_.-]*[A-Z][A-Z0-9_.-]*$`)
+	lineStart   = regexp.MustCompile(`^[+\- ]?[ \t]*(?:-[ \t]+)?(?:export[ \t]+)?["']?$`)
+	commentLine = regexp.MustCompile(`^[+\- ]?[ \t]*(?://|#|/\*|\* |<!--)`)
+	reference   = regexp.MustCompile(`^(\$[0-9@*#?]|\$\{[A-Za-z_]\w*\}?|\$\(.*|\$\{\{.*|\$[A-Za-z_]\w*|\{\{.*|<[^>]*>?|%[sdvq].*|\*+|\.\.\.|…|x{3,}|\[REDACTED.*)$`)
+	shortNumber = regexp.MustCompile(`^\d{1,5}[a-z]{0,2}$`)
+	callExpr    = regexp.MustCompile(`^[&*!]?[A-Za-z_][\w.]*\(`)
+	memberExpr  = regexp.MustCompile(`[A-Za-z_]\??\.[A-Za-z_]`)
+	plainWord   = regexp.MustCompile(`^[A-Za-z][a-z']*[.!?,:]?$`)
+	wordFollows = regexp.MustCompile("^[ \t]+[A-Za-z(`]")
+	hasDigit    = regexp.MustCompile(`\d`)
+	hasLetter   = regexp.MustCompile(`[A-Za-z]`)
+)
+
+// Values that are settings or type names, not secrets.
+var harmlessValues = map[string]bool{}
+
+func init() {
+	for _, v := range strings.Fields("true false null nil none undefined yes no on off ~ inherit read write required optional " +
+		"string number boolean bool int int64 str bytes any unknown object [ { [] {} | |- > >-") {
+		harmlessValues[v] = true
+	}
+}
+
+// openingQuote is the quote a value starts with, also one escaped inside a string (\").
+func openingQuote(v string) string {
+	for _, q := range []string{`"`, `'`, "`", `\"`, `\'`} {
+		if strings.HasPrefix(v, q) {
+			return q
+		}
+	}
+	return ""
+}
+
+// redactAssignments masks the values that one line gives to secret-sounding names.
+func redactAssignments(line string, kind textKind) string {
+	// most lines name nothing secret: skip the expression for them
+	if low := strings.ToLower(line); !strings.Contains(low, "pass") && !strings.Contains(low, "secret") && !strings.Contains(low, "token") && !strings.Contains(low, "key") {
+		return line
+	}
+	found := secretAssign.FindAllStringSubmatchIndex(line, -1)
+	// from the right, so that the positions further left stay valid
+	for i := len(found) - 1; i >= 0; i-- {
+		m := found[i]
+		key, sep, value := line[m[2]:m[3]], line[m[6]:m[7]], line[m[1]:]
+		tight := m[5] == m[4] && m[9] == m[8]
+		if value == "" || (sep == "=" && (value[0] == '=' || value[0] == '~')) || (sep == ":" && (value[0] == ':' || strings.HasPrefix(value, "//"))) {
+			continue // nothing assigned, a comparison, a scope operator or a URL scheme
+		}
+		env := envKey.MatchString(key)
+		start, end := m[1], m[1]
+		if quote := openingQuote(value); quote != "" {
+			n := strings.Index(value[len(quote):], quote)
+			if n <= 0 {
+				continue
+			}
+			v := value[len(quote) : len(quote)+n]
+			if reference.MatchString(v) || harmlessValues[strings.ToLower(v)] || (!env && (len(v) < 8 || strings.ContainsAny(v, " \t"))) {
+				continue
+			}
+			start, end = m[1]+len(quote), m[1]+len(quote)+n
+		} else {
+			n := strings.IndexAny(value, " \t\"'`")
+			if kind != codeText && sep == ":" && (env || kind == dataText) && lineStart.MatchString(line[:m[2]]) {
+				// a YAML value runs to the end of the line or to its comment
+				if n = strings.Index(value, " #"); n < 0 {
+					n = len(strings.TrimRight(value, " \t\r"))
+				}
+			}
+			if n < 0 {
+				n = len(value)
+			}
+			v := strings.TrimRight(value[:n], ",;}] \t\r")
+			if v == "" || reference.MatchString(v) || harmlessValues[strings.ToLower(strings.TrimRight(v, "."))] || harmlessValues[value[:n]] {
+				continue
+			}
+			if shortNumber.MatchString(v) && !strings.Contains(strings.ToLower(key), "pass") {
+				continue // a lifetime or a limit, such as max_tokens: 4096
+			}
+			if kind != dataText {
+				if callExpr.MatchString(v) {
+					continue
+				}
+				comment := commentLine.MatchString(line[:m[2]]) || strings.Contains(line[:m[2]], "//")
+				switch {
+				case env && sep == "=" && tight: // an env line, wherever it is quoted
+				case kind == codeText && !comment:
+					// code has no unquoted literals, except inside multi-line strings
+					if len(v) < 8 || !hasDigit.MatchString(v) || !hasLetter.MatchString(v) || strings.ContainsAny(v, "()[]{}<>") || memberExpr.MatchString(v) {
+						continue
+					}
+				case !env && !(sep == "=" && tight) && plainWord.MatchString(v) && wordFollows.MatchString(value[n:]):
+					continue // a sentence, such as "Secrets: never commit them."
+				}
+			}
+			end = m[1] + len(v)
+		}
+		line = line[:start] + "[REDACTED]" + line[end:]
+	}
+	return line
 }

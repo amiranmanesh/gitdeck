@@ -152,14 +152,14 @@ func BuildPrompt(in PromptInput) Built {
 	left := b.total
 	for _, i := range cands {
 		f := m.Files[i]
-		p := Redact(f.Patch)
+		p := redactFile(f.Path, f.Patch)
 		limit := min(b.perFile, left)
 		context := "lines"
 		if f.Untracked || f.Status == "D" {
 			context = "function" // the patch is the whole file
 		}
 		if wide, ok := in.Functions[f.Path]; ok {
-			if w := Redact(wide); len(w) <= limit {
+			if w := redactFile(f.Path, wide); len(w) <= limit {
 				p, context = w, "function"
 			}
 		}

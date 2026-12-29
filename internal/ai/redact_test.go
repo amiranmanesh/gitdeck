@@ -1,8 +1,14 @@
 package ai
 
 import (
+	"context"
+	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
+
+	"gitdeck/internal/gitx"
 )
 
 func TestSensitivePath(t *testing.T) {
@@ -30,5 +36,165 @@ func TestRedact(t *testing.T) {
 	}
 	if !strings.Contains(out, "+keep = 1") {
 		t.Errorf("over-redacted: %q", out)
+	}
+}
+
+// Every name QA sent through the three AI paths, plus the variants of the rule.
+func TestSecretFileNames(t *testing.T) {
+	for _, tc := range []struct {
+		path   string
+		secret bool
+	}{
+		{".env", true}, {".env.local", true}, {"sub/.env.production", true}, {".ENV", true},
+		{"prod.env", true}, {"config/app.env", true}, {"docker.env", true}, {"PROD.ENV", true},
+		{"prod.env.bak", true}, {"app.env~", true}, {"config/db.env.old", true}, {"myenv", true},
+		{"certs/server.pem", true}, {"deploy/server.key", true}, {"server.pem.bak", true}, {"server.key.old", true},
+		{"tls.key.2024", true}, {"cert.pem~", true}, {"id_rsa", true}, {"keys/id_ed25519", true}, {"id_rsa.bak", true},
+		{"id_rsa_work", true}, {"store.p12", true}, {"store.p12.bak", true}, {"cert.pfx", true}, {"release.keystore", true},
+		{"release.keystore.bak", true}, {"secrets/db.txt", true}, {".secrets/token.txt", true}, {"deploy/Secrets/a.yaml", true},
+		{"credentials.json", true}, {"config/secrets.yaml", true}, {".npmrc", true}, {".netrc", true},
+		{"docker-compose.yml", false}, {"config.yaml", false}, {"README.md", false}, {"main.go", false}, {"Makefile", false},
+		{".env.example", false}, {"env.go", false}, {"src/env.ts", false}, {"id_rsa.pub", false}, {"src/keyboard.ts", false},
+		{"internal/secretsmanager/client.go", false}, {"docs/environment.md", false}, {"scripts/env.sh", false},
+	} {
+		if got := SensitivePath(tc.path); got != tc.secret {
+			t.Errorf("%s: sensitive = %v, want %v", tc.path, got, tc.secret)
+		}
+	}
+}
+
+// The same file rule holds for Review, Commit message and Generate.
+func TestSecretFilesNeverReachAnyPrompt(t *testing.T) {
+	ctx := context.Background()
+	for i, name := range []string{".env", ".env.local", "sub/.env.production", ".ENV", "certs/server.pem", "deploy/server.key", "id_rsa",
+		"keys/id_ed25519", "credentials.json", "config/secrets.yaml", ".npmrc", ".netrc", "store.p12", "prod.env", "config/app.env",
+		"docker.env", "server.pem.bak", "server.key.old", "cert.pfx", "release.keystore", "secrets/db.txt", ".secrets/db.txt"} {
+		t.Run(fmt.Sprintf("%02d_%s", i, strings.ReplaceAll(name, "/", "_")), func(t *testing.T) {
+			r := newTestRepo(t)
+			r.write("main.go", "package main\n")
+			// a body no value pattern knows, so only the file rule can keep it out
+			r.write(name, "plain CANARYold\n")
+			r.git("add", "-A", "-f")
+			r.git("commit", "-qm", "init")
+			r.write(name, "plain CANARYnew\n")
+			r.write("main.go", "package main\n\n// changed\n")
+			m, err := r.repo().WorkMaterial(ctx, "all")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, task := range []string{TaskReview, TaskCommitMessage} {
+				b := BuildPrompt(PromptInput{Task: task, Mode: ModeBrief, Material: m})
+				if strings.Contains(b.Prompt, "CANARY") {
+					t.Errorf("%s: the content of %s was sent", task, name)
+				}
+			}
+			gen, _, err := generationPrompt(ctx, r.repo(), false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(gen, "CANARY") {
+				t.Errorf("generate: the content of %s was sent", name)
+			}
+		})
+	}
+}
+
+// Files that are sent have their unquoted values masked, on all three paths.
+func TestUnquotedSecretsNeverReachAnyPrompt(t *testing.T) {
+	ctx := context.Background()
+	files := map[string]string{
+		"docker-compose.yml": "services:\n  db:\n    environment:\n      POSTGRES_PASSWORD: CANARYcompose_1\n      - MYSQL_ROOT_PASSWORD=CANARYlist_2\n",
+		"config.yaml":        "db:\n  password: CANARYyaml_3\n  client-secret: CANARYyaml_4\n",
+		"README.md":          "# App\n\nDB_PASSWORD=CANARYreadme_5\n\ncurl -H \"Authorization: Bearer CANARYbearer6abcdefghij\" x\n",
+		"Makefile":           "run:\n\tAPI_TOKEN=CANARYmake_7 ./x\n\tAWS_SECRET_ACCESS_KEY=\"CANARYquoted_8\" ./y\n",
+		"main.go":            "package main\n\n// local: DB_PASSWORD=CANARYcomment_9\nconst sample = `\npassword: CANARYraw10\n`\n",
+	}
+	r := newTestRepo(t)
+	for name := range files {
+		r.write(name, "start\n")
+	}
+	r.commit("init")
+	for name, body := range files {
+		r.write(name, body)
+	}
+	m, err := r.repo().WorkMaterial(ctx, "all")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompts := map[string]string{}
+	for _, task := range []string{TaskReview, TaskCommitMessage} {
+		prompts[task] = BuildPrompt(PromptInput{Task: task, Mode: ModeFull, Material: m}).Prompt
+	}
+	gen, _, err := generationPrompt(ctx, r.repo(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompts["generate"] = gen
+	for path, p := range prompts {
+		for _, leak := range regexp.MustCompile(`CANARY\w+`).FindAllString(p, -1) {
+			t.Errorf("%s: leaked %s", path, leak)
+		}
+		if !strings.Contains(p, "docker-compose.yml") || !strings.Contains(p, "POSTGRES_PASSWORD") {
+			t.Errorf("%s: the file itself should still be sent", path)
+		}
+	}
+}
+
+func TestRedactUnquotedValues(t *testing.T) {
+	for _, in := range []string{
+		"DB_PASSWORD=hunter2hunter2", "DB_PASSWORD: hunter2hunter2", "password = hunter2hunter2", "+  passwd: hunter2",
+		"export AWS_SECRET_ACCESS_KEY=hunter2/hunter2+x", "PRIVATE_KEY=0xhunter2", "api_key: hunter2", "  apiKey: hunter2",
+		"-      ACCESS_KEY: hunter2", "\tAPI_TOKEN=hunter2 ./run", "docker run -e DB_PASSWORD=hunter2 img", "--token=hunter2",
+		"SECRET_PHRASE: hunter2 and more words", "POSTGRES_PASSWORD: ${DB_PASSWORD:-hunter2}", "{\"password\": 123456789}",
+		"Authorization: Bearer hunter2hunter2hunter2", "-H 'Authorization: Bearer hunter2hunter2'",
+		"req.Header.Set(\"Authorization\", \"Bearer hunter2hunter2\")", "AWS_SECRET_ACCESS_KEY=\"hunter2hunter2\"",
+		"GITHUB_TOKEN := hunter2", "MY_TOKEN ?= hunter2",
+		// quotes escaped inside a string
+		`body := "password = \"hunter2hunter2\""`, `"{\"token\": \"hunter2hunter2\"}"`,
+	} {
+		if out := Redact(in); strings.Contains(out, "hunter2") || strings.Contains(out, "123456789") {
+			t.Errorf("leaked: %q -> %q", in, out)
+		}
+	}
+	for _, in := range []string{
+		"POSTGRES_PASSWORD: ${DB_PASSWORD}", "TOKEN=$(cat token.txt)", "token: ${{ secrets.GITHUB_TOKEN }}", "API_TOKEN=<your token>",
+		"  id-token: write", "max_tokens: 4096", "requireToken: true", "password: string", "secrets: inherit",
+		"Token: the API returns one for each user.", "- Secrets: never commit them.", "if token == \"\" {",
+	} {
+		if out := Redact(in); out != in {
+			t.Errorf("over-redacted: %q -> %q", in, out)
+		}
+	}
+}
+
+// Source code is full of names like token and password; only literal values are masked.
+func TestCodeIsNotOverRedacted(t *testing.T) {
+	code := []string{
+		"token := nextToken()", "password = r.FormValue(\"password\")", "secret := cfg.Secret", "const apiKey = process.env.API_KEY;",
+		"Token: token,", "password: hashedPassword,", "if token == \"\" {", "password: string;", "token = request.headers",
+		"case tokenString: return value", "const tokenTTL = 24 * time.Hour", "self.password = password", "access_key = settings[\"key\"]",
+	}
+	patch := "diff --git a/auth.ts b/auth.ts\n--- a/auth.ts\n+++ b/auth.ts\n@@ -1 +1," + strconv.Itoa(len(code)) + " @@\n+" + strings.Join(code, "\n+") + "\n"
+	b := BuildPrompt(PromptInput{Task: TaskReview, Mode: ModeFull, Material: &gitx.Material{Files: gitx.SplitPatch(patch)}})
+	for _, l := range code {
+		if !strings.Contains(b.Prompt, "+"+l+"\n") {
+			t.Errorf("over-redacted in code: %q -> %q", l, Redact(l))
+		}
+	}
+}
+
+func TestValidatorWarnsOnUnquotedSecrets(t *testing.T) {
+	for _, l := range []string{
+		"password = \"hunter2hunter2\"", "password = hunter2hunter2", "DB_PASSWORD: hunter2hunter2", "postgres://u:hunter2hunter2@h/db",
+		"ghp_" + strings.Repeat("a", 36), "Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456", "- API_TOKEN=hunter2",
+	} {
+		if got := codes(Validate(filledContext("- "+l+"\n"), nil)); got != "secret" {
+			t.Errorf("%q: warnings = %q, want secret", l, got)
+		}
+	}
+	for _, l := range []string{"Tokens: never log them.", "`DB_PASSWORD` comes from the environment.", "Secrets live in `secrets/` and are not committed."} {
+		if got := codes(Validate(filledContext("- "+l+"\n"), nil)); got != "" {
+			t.Errorf("%q: warnings = %q, want none", l, got)
+		}
 	}
 }

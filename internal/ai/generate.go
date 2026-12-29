@@ -193,7 +193,7 @@ func generationPrompt(ctx context.Context, repo gitx.Repo, noDocs bool) (string,
 		if !ok {
 			continue
 		}
-		text = Redact(strings.ToValidUTF8(text, "\uFFFD"))
+		text = redactFile(p, strings.ToValidUTF8(text, "\uFFFD"))
 		if strings.HasPrefix(strings.ToLower(path.Base(p)), "readme") {
 			text = trimReadme(text)
 		}

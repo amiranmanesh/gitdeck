@@ -380,5 +380,5 @@ func changedFile(ctx context.Context, repo gitx.Repo, m *gitx.Material, p string
 	if !ok {
 		return "", false
 	}
-	return Redact(text), true
+	return redactFile(p, text), true
 }
