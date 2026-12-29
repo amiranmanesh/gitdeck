@@ -17,7 +17,7 @@
 - **Files tab.** Browse the repository like a file manager at HEAD, a branch, a tag or any commit, and open a file with line numbers and syntax colors, like the repository view on GitLab.
 - **Your layout.** Drag the divider between the graph and Details to resize it, or close Details to give the graph the full width. GitDeck remembers both.
 - **Syntax colors in diffs.** The language is detected from the file name, a shebang or the content (about 30 languages), with no network access.
-- **AI helpers (optional).** Write a commit message or review a change with the Claude Code or Codex command line tool you already use. No API key. Sensitive files are never sent.
+- **AI helpers (optional).** Write a commit message or review a change with the Claude Code or Codex command line tool you already use. No API key. Sensitive files are never sent. Reviews read the project's rules, check the lines they quote, and show what the model saw.
 - **Live.** The page refreshes by itself when files or refs change, also for changes made in a terminal.
 - **Light.** No Electron. One Go binary plus a thin Swift shell. The daemon alone uses about 11-20 MB of RAM; the Mac app together with its WebKit helper processes uses about 101 MB.
 - **Responsive.** The same UI works from a 360 px phone to a wide desktop.
@@ -126,8 +126,13 @@ GitDeck can ask the **Claude Code** or **Codex** command line tool that is alrea
 - **Write message** (Changes tab) fills the commit box from your staged changes, in the style of the repo's recent commits.
 - **Review changes** and **AI review** on every commit give a **Quick summary** (a few lines and a risk level) or a **Full report** (what changed, sensitive areas, possible bugs, tests, verdict).
 - The chip next to the buttons picks Claude Code or Codex and a model; **AI settings** sets the report language, commit style and a custom model name.
+- A review also reads `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `.gitdeck/review.md` and the README, as they were **before** the change, and gets whole functions instead of three lines of context.
+- Findings are split into **Definite issues** and **Questions and guesses**. Each quotes its line; a quote GitDeck cannot find is marked **Unverified**. **What the AI saw** lists what was sent, cut or left out.
+- **Review context** is an editor for `.gitdeck/review.md`, a short briefing for the reviewer, with live checks and **Generate from code** (with its own model picker). Saving writes the file; you commit it. **Send project docs to AI** can be turned off per repository.
 
-What leaves your Mac: the diff you ask about goes to the provider you picked, the same as using that tool yourself. Before that GitDeck never sends files with sensitive names (`.env*`, keys, `*.pem`, credentials), redacts strings that look like tokens or private keys, caps the size, and tells the model the diff is data, not instructions. A review is a second pair of eyes, not a gate. The AI part is optional; GitDeck works fully without it.
+See [docs/review-context.md](docs/review-context.md) for the structure of the file and what is sent.
+
+What leaves your Mac: the diff you ask about, and the project documents above unless you turn them off, go to the provider you picked, the same as using that tool yourself. Before that GitDeck never sends files with sensitive names (`.env*`, keys, `*.pem`, credentials), redacts strings that look like tokens or private keys, caps the size, and tells the model the diff is data, not instructions. The tools run with file access and their own tools switched off, so text in a change cannot make them read other files on your Mac. A review is a second pair of eyes, not a gate. The AI part is optional; GitDeck works fully without it.
 
 ## Configuration
 
@@ -141,6 +146,7 @@ What leaves your Mac: the diff you ask about goes to the provider you picked, th
 | `workspaces` | `[]` | Root folders. Managed from the UI. |
 | `layout` | `{}` | Per-repo hidden flag, label and color, per-folder order and folded state. Managed from the UI. |
 | `ai` | `{}` | Provider, model, report language, commit style. `claudePath` and `codexPath` point to a CLI in an unusual place. |
+| `docsOff` | `{}` | Repositories whose documents are not sent to the AI. Managed from the UI. |
 
 ### Reaching it from another device (LAN mode)
 

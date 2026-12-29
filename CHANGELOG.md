@@ -2,7 +2,19 @@
 
 All notable changes to GitDeck are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - 2026-12-29
+## [Unreleased]
+
+### Security
+- The AI tools can no longer read files from your Mac. Before this change, text in a diff could make Claude Code pull a file into the prompt through an `@path` mention, and Codex ran with read access to the whole disk and loaded your own MCP servers, hooks and plugins. Both now run with that switched off.
+
+### Added
+- Reviews read `.gitdeck/review.md`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` and the README from the revision before the change.
+- Whole enclosing functions are sent instead of three lines of context, and code takes the size budget before tests and documentation.
+- Findings are split into **Definite issues** and **Questions and guesses**; each quoted line is checked and marked **Unverified** when it is not there.
+- A **What the AI saw** panel, and a warning next to the risk level when something was cut or left out.
+- **Review context**: view and edit `.gitdeck/review.md` with live checks, compare, reset to template, and **Generate from code** with its own model picker. Nothing is committed for you.
+- A per-repository switch, **Send project docs to AI**.
+
 
 First public release.
 
