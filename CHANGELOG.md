@@ -2,27 +2,14 @@
 
 All notable changes to GitDeck are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
-
-### Security
-- The AI tools can no longer read files from your Mac. Before this change, text in a diff could make Claude Code pull a file into the prompt through an `@path` mention, and Codex ran with read access to the whole disk and loaded your own MCP servers, hooks and plugins. Both now run with that switched off.
-- One rule now keeps secret files out of reviews, commit messages and **Generate from code**: env files under any name (`prod.env`, `config/app.env`), key files and their backups (`*.pem.bak`, `*.key.*`, `id_rsa*`, `*.p12`, `*.pfx`, `*.keystore`) and everything under `secrets/` or `.secrets/`.
-- Values that are not in quotes are redacted too (`PASSWORD=...`, `token: ...`, `Authorization: Bearer ...`), and the context file editor warns about the same patterns.
-
-### Added
-- Reviews read `.gitdeck/review.md`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` and the README from the revision before the change.
-- Whole enclosing functions are sent instead of three lines of context, and code takes the size budget before tests and documentation.
-- Findings are split into **Definite issues** and **Questions and guesses**; each quoted line is checked and marked **Unverified** when it is not there.
-- A **What the AI saw** panel. When part of a change was cut or left out, the risk level says **partial view** with the number of files left out. A shortened README or rules file gets its own note instead.
-- **Review context**: view and edit `.gitdeck/review.md` with live checks, compare, reset to template, and **Generate from code** with its own model picker. Nothing is committed for you.
-- A per-repository switch, **Send project docs to AI**.
-
-### Fixed
-- Only the top-level `build/`, `dist/`, `vendor/`, `node_modules/` and `coverage/` folders are treated as generated, so a source file such as `scripts/build/release.sh` is reviewed.
-
 ## [0.1.0] - 2026-12-29
 
 First public release.
+
+### Security
+- The AI tools cannot read files from your Mac: Claude Code runs without tools and `@path` mentions are defused, and Codex runs with no access to the disk and without your MCP servers, hooks or plugins.
+- One rule keeps secret files out of reviews, commit messages and **Generate from code**: env files under any name (`prod.env`, `env.prod`, `config/env.yaml`, `env/` folders), key files and their backups (`*id_rsa*`, `*id_ed25519*`, `*id_ecdsa*`, `*.pem.bak`, `*.p12`, `*.pfx`, `*.keystore`), Terraform state and `*.tfvars`, `kubeconfig`, `service-account*.json`, `.docker/config.json`, `.npmrc`, `.pypirc`, `.netrc` and everything under `secrets/` or `.secrets/`.
+- Secret values in the text that is sent are redacted: quoted or not, short or with spaces, on the same line or the following ones (YAML blocks and lists, Kubernetes `name`/`value` pairs), and after `--password` or `--token`. The context file editor warns about the same patterns.
 
 ### Added
 - **Multi-repo workspace**: add folders, repositories are discovered recursively; quick switcher (`Cmd+K`) with fuzzy search over name, path and branch.
@@ -41,13 +28,20 @@ First public release.
 - **Security**: loopback-only Host and Origin checks (DNS rebinding and CSRF), `X-GitDeck` header on writes, repos addressed by id, server-side confirmation for destructive operations.
 - **Responsive UI** from 360 px phones to wide desktops, covered by Playwright tests at six viewports.
 - **Release pipeline**: GitHub Actions CI (vet, Go tests, UI build, Playwright smoke, app build) and a tag-driven release workflow that builds a universal (arm64 + x86_64) app and daemon with SHA-256 checksums; `gitdeckd --version`.
+- Reviews read `.gitdeck/review.md`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` and the README from the revision before the change.
+- Whole enclosing functions are sent instead of three lines of context, and code takes the size budget before tests and documentation.
+- Findings are split into **Definite issues** and **Questions and guesses**; each quoted line is checked and marked **Unverified** when it is not there.
+- A **What the AI saw** panel. When part of a change was cut or left out, the risk level says **partial view** with the number of files left out. A shortened README or rules file gets its own note instead.
+- **Review context**: view and edit `.gitdeck/review.md` with live checks, compare, reset to template, and **Generate from code** with its own model picker. Nothing is committed for you.
+- A per-repository switch, **Send project docs to AI**.
 
 ### Fixed before release (QA findings)
+- Building from source no longer leaves a second GitDeck.app for Spotlight to list: build output is in `build.noindex/`.
+- Only the top-level `build/`, `dist/`, `vendor/`, `node_modules/` and `coverage/` folders are treated as generated, so a source file such as `scripts/build/release.sh` is reviewed.
 - The daemon honours `GITDECK_PORT` and `GITDECK_HOME`, not only `--port`; overrides are never saved to `config.json`.
 - The Details overlay at 700-1279 px no longer covers the top bar: tabs and Fetch/Pull/Push stay visible, and back/forward or a deep link does not reopen it.
 - An offline banner with automatic reconnect (1 s to 8 s backoff) and a **Retry now** button appears when the daemon or an API call is unreachable.
 - Accessible names for the checkboxes in dialogs and the commit form, a visible focus ring on the graph grid, one "Close details" button instead of two, and the commit hash plus copy button stay on one line at 360 px.
-
 - Adding a folder can no longer put your whole home folder or `/` in the workspace by mistake: the folder picker ignores late answers for a folder you already left and starts clean each time, "Use this folder" stays off until the typed path is opened, and the daemon asks for confirmation (HTTP 409 `broad_root`) before accepting `$HOME` or `/`.
 - On short landscape screens (for example 740x360) the Changes list keeps a usable height and the commit box scrolls into reach.
 - README: corrected the memory figures (daemon alone about 11-20 MB, the app with its WebKit helpers about 101 MB) and refreshed the screenshots with the Files tab and resizable Details.

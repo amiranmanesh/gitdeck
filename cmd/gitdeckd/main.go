@@ -23,7 +23,8 @@ import (
 	"gitdeck/web"
 )
 
-var version = "dev"
+// version is the released version; make overrides it with -X main.version=...
+var version = "0.1.0"
 
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lmsgprefix)

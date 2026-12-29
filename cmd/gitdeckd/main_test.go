@@ -71,6 +71,24 @@ func repoFile(t *testing.T, name string) string {
 	return string(b)
 }
 
+// A plain "go build", the Makefile, the UI package and the changelog name the same release.
+func TestOneVersionEverywhere(t *testing.T) {
+	const want = "0.1.0"
+	if version != want {
+		t.Errorf("daemon default version = %q, want %q", version, want)
+	}
+	for name, re := range map[string]string{
+		"Makefile":         `(?m)^VERSION\s+\?=\s+(\S+)$`,
+		"web/package.json": `"version": "([^"]+)"`,
+		"CHANGELOG.md":     `(?m)^## \[([^\]]+)\]`,
+	} {
+		m := regexp.MustCompile(re).FindStringSubmatch(repoFile(t, name))
+		if m == nil || m[1] != want {
+			t.Errorf("%s: version %q, want %q", name, m, want)
+		}
+	}
+}
+
 // Spotlight indexes every GitDeck.app it sees, except under a *.noindex folder.
 func TestBuildOutputIsHiddenFromSpotlight(t *testing.T) {
 	mk := repoFile(t, "Makefile")

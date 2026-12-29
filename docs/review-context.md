@@ -27,14 +27,22 @@ The same rule covers reviews, commit messages and **Generate from code**.
 
 | Kind | Examples |
 |---|---|
-| Env files | `.env`, `.env.local`, `prod.env`, `docker.env`, `config/app.env`, any name ending in `env` |
-| Keys and key stores | `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.keystore`, `*.jks`, `id_rsa*`, also as `*.pem.bak` or `*.key.*` |
-| Folders | everything under `secrets/` or `.secrets/` |
-| Credential files | `secrets.*`, `credentials*`, `.npmrc`, `.netrc`, `.pgpass`, `.htpasswd`, `tokens.json` |
+| Env files | `.env`, `.env.local`, `prod.env`, `env.prod`, `config/env.yaml`, `config/app.env`, any name ending in `env` |
+| Keys and key stores | `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.keystore`, `*.jks`, `*id_rsa*`, `*id_ed25519*`, `*id_ecdsa*`, also as `*.pem.bak` or `*.key.*` |
+| Folders | everything under `secrets/`, `.secrets/`, `env/` or `.env/` |
+| Credential files | `secrets.*`, `credentials*`, `.npmrc`, `.pypirc`, `.netrc`, `.pgpass`, `.htpasswd`, `.docker/config.json`, `tokens.json`, `service-account*.json` |
+| Infrastructure | `terraform.tfstate*`, `*.tfvars`, `kubeconfig`, `.kube/config` |
 
-Env templates such as `.env.example` are sent, and so are public keys (`id_rsa.pub`). The rule goes by the name, so it also holds back harmless files that match it, such as `cache.key.ts` or source code inside a `secrets/` folder.
+Templates such as `.env.example` or `terraform.tfvars.example` are sent, and so are public keys (`id_rsa.pub`) and code or documentation that is only named after env (`env.go`, `env.md`). The rule goes by the name, so it also holds back harmless files that match it, such as `cache.key.ts` or source code inside a `secrets/` or `env/` folder.
 
-**Values inside the text that is sent** are replaced by `[REDACTED]`: private key blocks, well-known token shapes, passwords inside URLs, `Authorization: Bearer ...`, and `KEY=value` or `KEY: value` where the key name contains `PASSWORD`, `PASSWD`, `SECRET`, `TOKEN`, `API_KEY`, `PRIVATE_KEY` or `ACCESS_KEY`, with or without quotes. References such as `${DB_PASSWORD}` stay. This works on patterns, so a secret under an unrelated name can get through: keep secrets out of the repository.
+**Values inside the text that is sent** are replaced by `[REDACTED]`:
+
+- private key blocks, well-known token shapes, passwords inside URLs and `Authorization: Bearer ...`;
+- `KEY=value`, `KEY: value` and `"key": "value"` where the key name says it is secret: `password`, `passwd`, `passphrase`, `pass`, `pwd`, `secret`, `token`, `api_key`, `private_key`, `access_key` or `_auth`, also when the value is short or has spaces;
+- command line flags such as `--password x` and `--token x`;
+- in configuration and documentation files, values on the following lines: `password: |`, a list under `tokens:`, and the `name: DB_PASSWORD` / `value:` pair of Kubernetes manifests. Source code files are masked line by line only.
+
+References such as `${DB_PASSWORD}` stay, and so do keys that only describe a secret, such as `token_type` or `password_file`. This works on patterns, so a secret under an unrelated name can get through: keep secrets out of the repository. The **Review context** editor warns about the same patterns.
 
 **Left out as generated:** the top-level folders `build/`, `dist/`, `vendor/`, `node_modules/` and `coverage/`, lockfiles, minified files, `.map`, `.snap`, `.svg` and generated Go files. A folder of the same name deeper in the tree, such as `scripts/build/`, is read as source.
 

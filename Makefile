@@ -13,7 +13,8 @@ GOPROXY ?= https://proxy.golang.org,direct
 export GOPROXY
 
 # VERSION may come with a leading "v" (a git tag); the binary and the app use the plain number.
-VERSION    ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+# Keep in step with cmd/gitdeckd/main.go, web/package.json and CHANGELOG.md (a test checks it).
+VERSION    ?= 0.1.0
 VER        := $(patsubst v%,%,$(VERSION))
 PORT       ?= 47823
 # Spotlight skips folders named *.noindex, so a built GitDeck.app is not listed next to the installed one.
