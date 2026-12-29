@@ -231,3 +231,58 @@ test("findings are checked, the panel says what the AI saw, and docs can be turn
   await modal.getByRole("button", { name: "Run again" }).click();
   await expect(modal.locator(".aiseen summary")).toContainText("docs off");
 });
+
+async function quickReview(page: Page, id: string) {
+  await open(page, id, "changes");
+  await page.getByRole("button", { name: /Review changes/ }).click();
+  await page.getByRole("menuitem", { name: /Quick summary/ }).click();
+  const modal = page.getByRole("dialog", { name: "Review of uncommitted changes" });
+  await expect(modal).toContainText("Fake calm summary");
+  return modal;
+}
+
+async function checkReview(page: Page, info: TestInfo, name: string) {
+  await expectNoHorizontalOverflow(page);
+  await expectControlsOnScreen(page, ".aimodal");
+  if (isTouch(info)) await expectTapTargets(page, ".aimodal", 32);
+  await shot(page, info, name);
+}
+
+test("a left-out file never reads as all clear, and a source folder named build is read", async ({ page }, info) => {
+  const r = await freshRepo("ctxleft");
+  mkdirSync(join(r.path, "scripts/build"), { recursive: true });
+  mkdirSync(join(r.path, "dist"), { recursive: true });
+  writeFileSync(join(r.path, "scripts/build/release.sh"), "#!/bin/sh\necho ANSWERLOW\n");
+  writeFileSync(join(r.path, "dist/app.js"), "console.log(1);\n");
+  const modal = await quickReview(page, r.id);
+
+  await expect(modal.locator(".airisk")).toHaveText("Low risk, partial view (1 file left out)");
+  await expect(modal.locator(".airisk")).toHaveClass(/medium/);
+  await expect(modal.locator(".airisk")).not.toHaveClass(/\blow\b/);
+  await expect(modal.locator(".aiwarn")).toContainText("did not see all of this change");
+  await checkReview(page, info, "ctx-left-out");
+
+  const seen = modal.locator(".aiseen");
+  await seen.locator("summary").click();
+  await expect(seen.locator("li", { hasText: "scripts/build/release.sh" }).locator(".aibadge")).toHaveText("Full");
+  await expect(seen.locator("li", { hasText: "dist/app.js" }).locator(".aibadge")).toHaveText("Left out");
+});
+
+test("a shortened README is a note, not a partial view", async ({ page }, info) => {
+  const r = await freshRepo("ctxtrim");
+  writeFileSync(join(r.path, "README.md"), "# work\n\n## Usage\n" + "- Run the tool with the default settings and read what it prints.\n".repeat(200));
+  git(r.path, "add", "-A");
+  git(r.path, "commit", "-q", "-m", "Long README");
+  writeFileSync(join(r.path, "main.go"), "package main\n\n// ANSWERLOW\n");
+  const modal = await quickReview(page, r.id);
+
+  await expect(modal.locator(".airisk")).toHaveText("Low risk");
+  await expect(modal.locator(".airisk")).toHaveClass(/\blow\b/);
+  await expect(modal.locator(".aiwarn")).toHaveCount(0);
+  await expect(modal.locator(".aitrim")).toHaveText("README.md trimmed to 6 KB.");
+  const seen = modal.locator(".aiseen");
+  await expect(seen.locator("summary")).toHaveText("What the AI saw: 1 of 1 file, 1 doc");
+  await checkReview(page, info, "ctx-trimmed");
+  await seen.locator("summary").click();
+  await expect(seen.locator("li", { hasText: "README.md" }).locator(".aibadge")).toHaveText("Trimmed");
+});

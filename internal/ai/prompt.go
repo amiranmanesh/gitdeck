@@ -87,13 +87,15 @@ type Built struct {
 	FilesShown int // files whose diff text (even partial) is in the prompt
 	FilesTotal int
 	Skipped    []string // human readable "path (reason)"
-	Truncated  bool     // something the model should have seen is missing
+	Truncated  bool     // part of the diff was cut or left out: a partial view
 	Files      []SeenFile
 	Sent       map[string]string // path -> the patch text in the prompt
 }
 
 var generatedSuffix = []string{".lock", "-lock.json", ".min.js", ".min.css", ".map", ".snap", ".svg", ".pb.go", "_generated.go", ".sum"}
-var generatedDirs = []string{"node_modules/", "dist/", "build/", "vendor/", ".next/", "coverage/", "__snapshots__/"}
+
+// Output folders, only at the top of the repository: scripts/build/release.sh is source.
+var generatedDirs = []string{"node_modules/", "dist/", "build/", "vendor/", "coverage/"}
 var generatedBase = map[string]bool{"package-lock.json": true, "yarn.lock": true, "pnpm-lock.yaml": true, "go.sum": true, "cargo.lock": true, "composer.lock": true, "poetry.lock": true, "gemfile.lock": true}
 
 func generatedReason(p string) string {
@@ -102,7 +104,7 @@ func generatedReason(p string) string {
 		return "lockfile"
 	}
 	for _, d := range generatedDirs {
-		if strings.HasPrefix(lp, d) || strings.Contains(lp, "/"+d) {
+		if strings.HasPrefix(lp, d) {
 			return "generated or vendored"
 		}
 	}
@@ -132,7 +134,6 @@ func BuildPrompt(in PromptInput) Built {
 		switch {
 		case SensitivePath(f.Path) || (f.OldPath != "" && SensitivePath(f.OldPath)):
 			reason[i] = "content withheld: sensitive file name"
-			out.Truncated = true
 		case f.Binary:
 			reason[i] = "binary"
 		case generatedReason(f.Path) != "":
@@ -165,7 +166,6 @@ func BuildPrompt(in PromptInput) Built {
 		}
 		if limit < 400 && len(p) > limit {
 			reason[i] = "over the size budget"
-			out.Truncated = true
 			continue
 		}
 		cut := len(p) > limit
@@ -250,10 +250,9 @@ func BuildPrompt(in PromptInput) Built {
 		sb.WriteString("[The change is larger than what was read; the list above is incomplete.]\n")
 		out.Truncated = true
 	}
-	for _, d := range in.Docs {
-		if d.Truncated {
-			out.Truncated = true
-		}
+	// trimmed documents do not count (the report notes them); any missing diff does
+	if out.FilesShown < out.FilesTotal {
+		out.Truncated = true
 	}
 	out.Prompt = sb.String()
 	return out

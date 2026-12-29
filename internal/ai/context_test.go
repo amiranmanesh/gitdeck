@@ -186,8 +186,8 @@ func TestDocBudget(t *testing.T) {
 		t.Fatalf("caps: %+v %+v", a, rd)
 	}
 	b := BuildPrompt(PromptInput{Task: TaskReview, Mode: ModeBrief, Material: m, Docs: docs})
-	if !b.Truncated {
-		t.Error("a cut document makes the review incomplete")
+	if b.Truncated {
+		t.Error("a trimmed document does not make the review partial: only the diff does")
 	}
 }
 
@@ -358,6 +358,36 @@ func TestQuoteLinesMustBeAdjacentAndInOrder(t *testing.T) {
 		if list[0].Verified != tc.ok {
 			t.Errorf("%s: verified = %v, want %v (%+v)", tc.name, list[0].Verified, tc.ok, list[0])
 		}
+	}
+}
+
+// Anything left out of the diff makes the view partial, and only real output folders
+// count as generated.
+func TestPartialViewAndGeneratedFolders(t *testing.T) {
+	one := func(p string) string {
+		return "diff --git a/" + p + " b/" + p + "\n--- a/" + p + "\n+++ b/" + p + "\n@@ -1 +1 @@\n-a\n+b\n"
+	}
+	for _, tc := range []struct {
+		path string
+		sent bool
+	}{
+		{"scripts/build/release.sh", true}, {"src/coverage/report.ts", true}, {"pkg/dist/x.go", true}, {"tools/vendor/y.go", true},
+		{"build/deploy.sh", false}, {"dist/app.js", false}, {"vendor/x/y.go", false}, {"node_modules/a/i.js", false},
+		{"coverage/lcov.info", false}, {"web/app.js.map", false}, {"web/app.min.js", false}, {"package-lock.json", false},
+		{"logo.svg", false}, {"prod.env", false},
+	} {
+		b := BuildPrompt(PromptInput{Task: TaskReview, Mode: ModeBrief, Material: &gitx.Material{Files: gitx.SplitPatch(one(tc.path) + one("main.go"))}})
+		if _, sent := b.Sent[tc.path]; sent != tc.sent {
+			t.Errorf("%s: sent = %v, want %v", tc.path, sent, tc.sent)
+		}
+		if b.Truncated == tc.sent {
+			t.Errorf("%s: partial = %v, want %v", tc.path, b.Truncated, !tc.sent)
+		}
+	}
+	bin := "diff --git a/i.png b/i.png\nindex 1..2 100644\nBinary files a/i.png and b/i.png differ\n"
+	b := BuildPrompt(PromptInput{Task: TaskReview, Mode: ModeBrief, Material: &gitx.Material{Files: gitx.SplitPatch(bin + one("main.go"))}})
+	if !b.Truncated {
+		t.Error("a binary file that was left out makes the view partial")
 	}
 }
 

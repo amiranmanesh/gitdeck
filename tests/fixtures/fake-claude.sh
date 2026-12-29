@@ -42,6 +42,10 @@ if [[ "$prompt" == *"RISK: low"* ]]; then
 else
   body=$'feat: add files for the fake model '"$model"$'\n\nWritten by the e2e stand-in.'
 fi
+# a calm "low" answer, to see how the app words the rating of a full or a partial view
+if [[ "$prompt" == *"RISK: low"* && "$prompt" == *ANSWERLOW* ]]; then
+  body=$'RISK: low\n## What happened\nFake calm summary.\n\n## Risk\nLow.'
+fi
 # checked findings, for a change that carries this line: one quote is real, one is invented
 if [[ "$prompt" == *"RISK: low"* && "$prompt" == *'if user == "admin" { return true }'* ]]; then
   body=$'RISK: low\n## What happened\nFake review with findings.\n\n## Definite issues\n- `internal/auth/login.go:3` The password check is skipped for admin, so anyone who sends that name gets in without a password.\n  > if user == "admin" { return true }\n\n## Questions and guesses\n- `internal/auth/session.go:88` The session may never expire.\n  > session.Expiry = math.MaxInt64 // never\n\n## Risk\nLow.'

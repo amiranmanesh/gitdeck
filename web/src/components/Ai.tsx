@@ -99,7 +99,7 @@ const fileNote = (f: AiSeenFile) =>
 /** What went into the prompt: files, project docs and everything that was cut. */
 function SeenPanel({ seen }: { seen: AiSeen }) {
   const sent = seen.files.filter((f) => f.state !== "skipped").length;
-  const cut = seen.files.filter((f) => f.state === "cut").length + seen.docs.filter((d) => d.truncated).length;
+  const cut = seen.files.filter((f) => f.state === "cut").length;
   const docs = seen.docs.filter((d) => d.sent > 0).length;
   return (
     <details class="aiseen">
@@ -119,7 +119,7 @@ function SeenPanel({ seen }: { seen: AiSeen }) {
               <span class="aipath" dir="ltr">
                 {d.path}
               </span>
-              <span class={"aibadge " + (d.sent === 0 ? "off" : d.truncated ? "warn" : "ok")}>{d.sent === 0 ? "Left out" : d.truncated ? "Cut" : "Full"}</span>
+              <span class={"aibadge " + (d.sent === 0 || d.truncated ? "off" : "ok")}>{d.sent === 0 ? "Left out" : d.truncated ? "Trimmed" : "Full"}</span>
               <span class="dimtxt">
                 {[d.sent > 0 ? kb(d.sent) : "", d.unverified ? "unverified: added by this change" : "", d.note ?? ""].filter(Boolean).join(" · ")}
               </span>
@@ -202,11 +202,15 @@ export function AiPanel({ repoId, target, mode }: { repoId: string; target: stri
 
   const r = run.result!;
   // a rating of a partial view must never read as "all clear"
-  const partial = !!r.truncated;
+  const leftOut = r.filesTotal - r.filesShown;
+  const partial = !!r.truncated || leftOut > 0;
+  const view = partial ? ", partial view" + (leftOut > 0 ? ` (${plural(leftOut, "file")} left out)` : "") : "";
+  // shortened project docs are background, not part of the change: a note of their own
+  const trimmed = (r.seen?.docs ?? []).filter((d) => d.truncated).map((d) => (d.sent > 0 ? `${d.path} trimmed to ${kb(d.sent)}` : `${d.path} left out (size limit)`));
   return (
     <div class="aipanel">
       <div class="aimeta">
-        {r.risk && <span class={"airisk " + (partial && r.risk === "low" ? "medium" : r.risk)}>{RISK_TEXT[r.risk] + (partial ? ", partial view" : "")}</span>}
+        {r.risk && <span class={"airisk " + (partial && r.risk === "low" ? "medium" : r.risk)}>{RISK_TEXT[r.risk] + view}</span>}
         <span class="aiby">
           {r.provider} · {r.model} · {secs(r.ms)}
           {r.cached ? " · saved result" : ""}
@@ -217,6 +221,7 @@ export function AiPanel({ repoId, target, mode }: { repoId: string; target: stri
           <strong>The AI did not see all of this change.</strong> {r.risk ? "The risk rating covers only what it read." : "The report covers only what it read."} Open “What the AI saw” below.
         </p>
       )}
+      {trimmed.length > 0 && <p class="dimtxt small aitrim">{trimmed.join(", ")}.</p>}
       <Markdown text={r.text} />
       {r.checked ? (
         <Findings list={r.findings ?? []} />
