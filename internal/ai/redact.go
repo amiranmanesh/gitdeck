@@ -15,8 +15,9 @@ import (
 var keyParts = map[string]bool{"pem": true, "key": true, "p12": true, "pfx": true, "keystore": true, "jks": true, "kdbx": true, "gpg": true, "asc": true}
 
 var (
-	templateName = regexp.MustCompile(`\.(example|sample|template|dist|defaults)$`)
-	backupEnding = regexp.MustCompile(`(~|[._-](bak|backup|old|orig|save|swp|tmp|copy))+$`)
+	privateKeyName = regexp.MustCompile(`(^|[._-])id_(rsa|ed25519|ecdsa|dsa)`)
+	templateName   = regexp.MustCompile(`\.(example|sample|template|dist|defaults)$`)
+	backupEnding   = regexp.MustCompile(`(~|[._-](bak|backup|old|orig|save|swp|tmp|copy))+$`)
 )
 
 // SensitivePath reports whether a file name suggests secrets, in which case its
@@ -25,20 +26,34 @@ var (
 func SensitivePath(p string) bool {
 	lp := strings.ToLower(p)
 	for _, dir := range strings.Split(path.Dir(lp), "/") {
-		if dir == "secrets" || dir == ".secrets" {
+		if dir == "secrets" || dir == ".secrets" || dir == "env" || dir == ".env" {
 			return true
 		}
+	}
+	if lp == ".docker/config.json" || strings.HasSuffix(lp, "/.docker/config.json") || lp == ".kube/config" || strings.HasSuffix(lp, "/.kube/config") {
+		return true
 	}
 	base := path.Base(lp)
 	plain := backupEnding.ReplaceAllString(base, "") // the name a backup was made of
 	parts := strings.Split(plain, ".")
+	ext := path.Ext(plain)
+	// env.go or kubeconfig.ts are source and env.md is documentation
+	config := !notSettings[ext] && !templateName.MatchString(base)
 	switch {
 	case strings.HasPrefix(base, ".env") && templateName.MatchString(base):
 		return false
 	// .env.local, prod.env, docker.env, app.env.production, myenv
 	case strings.HasPrefix(base, ".env"), strings.HasSuffix(plain, "env"), slices.Contains(parts[1:], "env") && !templateName.MatchString(base):
 		return true
-	case strings.HasPrefix(base, "id_rsa"), strings.HasPrefix(base, "id_ed25519"), strings.HasPrefix(base, "id_ecdsa"), strings.HasPrefix(base, "id_dsa"):
+	// env.prod, env.yaml, kubeconfig, kubeconfig.yaml, prod.kubeconfig
+	case config && (strings.HasPrefix(plain, "env.") || plain == "kubeconfig" || strings.HasPrefix(plain, "kubeconfig.") || ext == ".kubeconfig"):
+		return true
+	case strings.HasSuffix(plain, ".json") && (strings.Contains(plain, "service-account") || strings.Contains(plain, "service_account")):
+		return true
+	case slices.Contains(parts[1:], "tfstate"), slices.Contains(parts[1:], "tfvars") && !templateName.MatchString(base):
+		return true
+	// id_rsa, my_id_rsa, deploy-id_ed25519.old, but not valid_rsa.go
+	case privateKeyName.MatchString(base):
 		return !strings.HasSuffix(base, ".pub")
 	case strings.HasPrefix(base, "secrets."), strings.HasPrefix(base, "secret."), strings.HasPrefix(base, "credentials"):
 		return true
@@ -49,7 +64,7 @@ func SensitivePath(p string) bool {
 		}
 	}
 	switch plain {
-	case ".npmrc", ".netrc", ".pgpass", ".htpasswd", "token", "tokens.json":
+	case ".npmrc", ".netrc", "_netrc", ".pypirc", ".pgpass", ".htpasswd", "token", "tokens.json":
 		return true
 	}
 	return false
@@ -212,4 +227,13 @@ func redactAssignments(line string, kind textKind) string {
 		line = line[:start] + "[REDACTED]" + line[end:]
 	}
 	return line
+}
+
+// Endings of files that are source code or documentation, never a settings file.
+var notSettings = map[string]bool{}
+
+func init() {
+	for _, e := range strings.Fields(".go .js .jsx .ts .tsx .mjs .cjs .py .rb .java .kt .kts .swift .rs .c .h .cc .cpp .hpp .cs .php .scala .m .mm .dart .vue .svelte .sh .md .mdx .rst .adoc") {
+		notSettings[e] = true
+	}
 }

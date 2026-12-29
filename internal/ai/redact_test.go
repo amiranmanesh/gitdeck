@@ -56,6 +56,16 @@ func TestSecretFileNames(t *testing.T) {
 		{"docker-compose.yml", false}, {"config.yaml", false}, {"README.md", false}, {"main.go", false}, {"Makefile", false},
 		{".env.example", false}, {"env.go", false}, {"src/env.ts", false}, {"id_rsa.pub", false}, {"src/keyboard.ts", false},
 		{"internal/secretsmanager/client.go", false}, {"docs/environment.md", false}, {"scripts/env.sh", false},
+		// D6
+		{"env.prod", true}, {"env.yaml", true}, {"config/env.yaml", true}, {"env/production", true}, {"deploy/env/app.yaml", true},
+		{"env.prod.bak", true}, {"my_id_rsa", true}, {"keys/deploy_id_ed25519", true}, {"ssh/host-id_ecdsa.old", true}, {"work.id_rsa", true},
+		{"terraform.tfstate", true}, {"terraform.tfstate.backup", true}, {"infra/prod.tfstate", true}, {"prod.tfvars", true},
+		{"terraform.tfvars.json", true}, {"kubeconfig", true}, {"kubeconfig.yaml", true}, {"clusters/prod.kubeconfig", true},
+		{".kube/config", true}, {"service-account.json", true}, {"service-account-prod.json", true}, {"keys/my_service_account.json", true},
+		{".docker/config.json", true}, {"home/.docker/config.json", true}, {".npmrc", true}, {".pypirc", true}, {".netrc", true},
+		{"env.example", false}, {"env.d.ts", false}, {"src/env.py", false}, {"docs/env.md", false}, {"environment.yaml", false},
+		{"terraform.tfvars.example", false}, {"main.tf", false}, {"kubeconfig.go", false}, {"my_id_rsa.pub", false}, {"valid_rsa.go", false},
+		{"grid_dsa.py", false}, {"k8s/serviceaccount.yaml", false}, {"service-account.yaml", false}, {"docker/config.json", false},
 	} {
 		if got := SensitivePath(tc.path); got != tc.secret {
 			t.Errorf("%s: sensitive = %v, want %v", tc.path, got, tc.secret)
@@ -68,7 +78,9 @@ func TestSecretFilesNeverReachAnyPrompt(t *testing.T) {
 	ctx := context.Background()
 	for i, name := range []string{".env", ".env.local", "sub/.env.production", ".ENV", "certs/server.pem", "deploy/server.key", "id_rsa",
 		"keys/id_ed25519", "credentials.json", "config/secrets.yaml", ".npmrc", ".netrc", "store.p12", "prod.env", "config/app.env",
-		"docker.env", "server.pem.bak", "server.key.old", "cert.pfx", "release.keystore", "secrets/db.txt", ".secrets/db.txt"} {
+		"docker.env", "server.pem.bak", "server.key.old", "cert.pfx", "release.keystore", "secrets/db.txt", ".secrets/db.txt",
+		"env.prod", "env/production", "config/env.yaml", "my_id_rsa", "deploy_id_ed25519", "old_id_ecdsa", "terraform.tfstate",
+		"prod.tfvars", "kubeconfig", "service-account.json", ".docker/config.json", ".pypirc"} {
 		t.Run(fmt.Sprintf("%02d_%s", i, strings.ReplaceAll(name, "/", "_")), func(t *testing.T) {
 			r := newTestRepo(t)
 			r.write("main.go", "package main\n")
