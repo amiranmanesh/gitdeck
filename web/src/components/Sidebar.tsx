@@ -72,10 +72,11 @@ export function Sidebar() {
       <div class="sbhead">
         <div class="brand" aria-label="gitdeck">
           <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true">
-            <path d="M10 7v18M10 13c0 6 12 2 12 9" fill="none" stroke="var(--l0)" stroke-width="2.6" stroke-linecap="round" />
-            <circle cx="10" cy="7" r="3" fill="var(--l1)" />
-            <circle cx="10" cy="25" r="3" fill="var(--l2)" />
-            <circle cx="22" cy="22" r="3" fill="var(--accent)" />
+            <path d="M9 26V6" fill="none" stroke="var(--l0)" stroke-width="2.6" stroke-linecap="round" />
+            <path d="M9 22c0-5 13-2 13-7v-2c0-5-13-3-13-7" fill="none" stroke="var(--l1)" stroke-width="2.6" stroke-linecap="round" />
+            <circle cx="9" cy="26" r="2.6" fill="var(--l2)" />
+            <circle cx="22" cy="15" r="2.6" fill="var(--l1)" />
+            <circle cx="9" cy="6" r="3.4" fill="var(--accent)" />
           </svg>
           <span>gitdeck</span>
         </div>

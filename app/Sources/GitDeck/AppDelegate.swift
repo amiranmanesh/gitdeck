@@ -199,7 +199,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private func buildStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let b = statusItem.button {
-            let img = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: "gitdeck")
+            // The gitdeck mark (template, so macOS tints it for light/dark menu bars); the SF Symbol is only a fallback.
+            var img: NSImage? = nil
+            if let url = Bundle.main.url(forResource: "MenuBarIcon@2x", withExtension: "png"), let i = NSImage(contentsOf: url) {
+                i.size = NSSize(width: 18, height: 18)
+                i.accessibilityDescription = "gitdeck"
+                img = i
+            } else {
+                img = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: "gitdeck")
+            }
             img?.isTemplate = true
             b.image = img
             b.toolTip = "gitdeck"

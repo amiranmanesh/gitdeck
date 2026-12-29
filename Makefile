@@ -53,11 +53,12 @@ $(DAEMON): $(GO_SRC) web/dist/index.html go.mod
 app/.build/release/GitDeck: $(SWIFT_SRC)
 	cd app && swift build -c release
 
-$(APP): $(DAEMON) app/.build/release/GitDeck packaging/Info.plist.in
+$(APP): $(DAEMON) app/.build/release/GitDeck packaging/Info.plist.in packaging/AppIcon.icns
 	rm -rf $(APP)
 	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
 	cp app/.build/release/GitDeck $(APP)/Contents/MacOS/GitDeck
 	cp $(DAEMON) $(APP)/Contents/Resources/gitdeckd
+	cp packaging/AppIcon.icns packaging/MenuBarIcon.png packaging/MenuBarIcon@2x.png $(APP)/Contents/Resources/
 	sed 's|@VERSION@|$(VERSION)|' packaging/Info.plist.in > $(APP)/Contents/Info.plist
 	@echo "built $(APP) ($(VERSION)). Unsigned: first launch needs right-click > Open."
 

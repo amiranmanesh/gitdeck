@@ -5,6 +5,7 @@
   <key>CFBundleName</key><string>GitDeck</string>
   <key>CFBundleDisplayName</key><string>gitdeck</string>
   <key>CFBundleIdentifier</key><string>dev.gitdeck.app</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleExecutable</key><string>GitDeck</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>@VERSION@</string>
