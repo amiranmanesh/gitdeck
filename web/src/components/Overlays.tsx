@@ -45,7 +45,10 @@ function DialogBody() {
           submit();
         }}
         onKeyDown={(e) => {
-          if (e.key === "Escape") resolve(null);
+          if (e.key === "Escape") {
+            e.stopPropagation(); // closes this dialog only, not the window below it
+            resolve(null);
+          }
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit();
         }}
       >

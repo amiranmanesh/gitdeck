@@ -162,6 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
         let appMenu = submenu("GitDeck")
         add(appMenu, "About GitDeck", #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
+        add(appMenu, "Settings…", #selector(settingsMenu), ",", target: self)
         appMenu.addItem(.separator())
         add(appMenu, "Add Folder…", #selector(addFolderMenu), "o", target: self)
         add(appMenu, "Open in Browser", #selector(openInBrowser), "b", [.command, .shift], target: self)
@@ -226,6 +227,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     @objc private func addFolderMenu() {
         showWindow()
         webView.evaluateJavaScript("window.__gitdeck && window.__gitdeck.addFolder && window.__gitdeck.addFolder()", completionHandler: nil)
+    }
+    @objc private func settingsMenu() {
+        showWindow()
+        webView.evaluateJavaScript("window.__gitdeck && window.__gitdeck.openSettings && window.__gitdeck.openSettings()", completionHandler: nil)
     }
     @objc private func reload() { bootstrap() }
     @objc private func zoomIn() { webView.pageZoom = min(3, webView.pageZoom + 0.1) }

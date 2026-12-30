@@ -1,5 +1,6 @@
 import { signal } from "@preact/signals";
 import { useState } from "preact/hooks";
+import { openClone, openSettings } from "../accounts";
 import { api, ApiError } from "../api";
 import { dropRepo, editLabel, isCollapsed, moveRepo, orderedRepos, prefOf, setAllCollapsed, setCollapsed, setHidden, setLabel, shownHidden, toggleShowHidden } from "../layout";
 import { currentId, hasNative, layout, loadState, pickFolderNative, repos, scanning, selectRepo, session, sidebarOpen, switcherOpen, toast, workspaces } from "../store";
@@ -202,6 +203,12 @@ export function Sidebar() {
           </button>
           <button class="iconbtn" title="Add folder" aria-label="Add folder" onClick={addFolder}>
             <Icon name="plus" />
+          </button>
+          <button class="iconbtn" title="Clone from GitHub or GitLab" aria-label="Clone a repository" onClick={() => openClone()}>
+            <Icon name="cloud" />
+          </button>
+          <button class="iconbtn" title="Settings (⌘,)" aria-label="Settings" onClick={openSettings}>
+            <Icon name="gear" />
           </button>
           <button class="iconbtn only-small" aria-label="Close sidebar" onClick={() => (sidebarOpen.value = false)}>
             <Icon name="x" />

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"gitdeck/internal/accounts"
 	"gitdeck/internal/gitx"
 )
 
@@ -35,6 +36,10 @@ func errText(err error) string {
 	var ge *gitx.Error
 	if errors.As(err, &ge) {
 		return strings.TrimSpace(ge.Error())
+	}
+	var ae *accounts.Error
+	if errors.As(err, &ae) {
+		return strings.TrimSpace(ae.Msg + " " + ae.Hint)
 	}
 	return err.Error()
 }

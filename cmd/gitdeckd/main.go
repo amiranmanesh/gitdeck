@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"gitdeck/internal/accounts"
 	"gitdeck/internal/config"
 	"gitdeck/internal/server"
 	"gitdeck/web"
@@ -44,6 +45,8 @@ func main() {
 		os.Exit(serve(args))
 	case "token":
 		os.Exit(token(args))
+	case "credential":
+		os.Exit(credential(args))
 	case "version":
 		fmt.Println(versionLine())
 	case "help":
@@ -67,6 +70,7 @@ Usage:
   gitdeckd [serve] [--home DIR] [--bind ADDR] [--port N] [--ui DIR]
   gitdeckd token  [--home DIR]     print the access token (needed when bound beyond localhost)
   gitdeckd version | --version
+  gitdeckd credential [--home DIR] get   git credential helper for connected accounts (GitDeck sets it up itself)
 
 Environment:
   GITDECK_HOME   data directory (same as --home)
@@ -121,6 +125,21 @@ func token(args []string) int {
 		return 1
 	}
 	fmt.Println(cfg.Token)
+	return 0
+}
+
+// credential is what git runs to get the login of a connected GitHub or GitLab account.
+func credential(args []string) int {
+	fs := flag.NewFlagSet("credential", flag.ContinueOnError)
+	id := fs.String("id", "", "answer only with this connected account")
+	cfg, _, err := loadConfig(fs, args)
+	if err == nil {
+		err = accounts.New(cfg).Credential(context.Background(), *id, fs.Arg(0), os.Stdin, os.Stdout)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gitdeck:", err)
+		return 1
+	}
 	return 0
 }
 

@@ -3178,3 +3178,166 @@ body.resizing .splitter {
     display: none;
   }
 }
+
+/* ---- settings and clone windows ----------------------------------------------------------------- */
+
+.dialog:focus {
+  outline: none;
+}
+.settings h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+.settings p {
+  margin: 0;
+}
+.settings a:not(.btn) {
+  color: var(--l0);
+}
+.settings a.btn {
+  text-decoration: none;
+}
+.settings code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--hover);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.settings .btn[aria-pressed="true"] {
+  background: var(--sel);
+  border-color: var(--l0);
+}
+.settings .seg {
+  flex-wrap: wrap;
+}
+.settings .seg .btn {
+  min-width: 44px;
+}
+.setbody {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.setbody > * {
+  flex: none;
+}
+.setsec,
+.setform,
+.setform form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.setform > .btn,
+.setform form > .btn,
+.setmore,
+.clonemore {
+  align-self: flex-start;
+}
+.setmore {
+  padding-left: 0;
+}
+.sethead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.setgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 10px 14px;
+}
+.setlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-block: 1px solid var(--line);
+}
+.setlist > li + li {
+  border-top: 1px solid var(--line);
+}
+.setrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 10px 0;
+}
+.setmain {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.setok {
+  color: var(--ok);
+}
+.sethint {
+  font-size: 12px;
+}
+.setact {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.setproblem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--danger-soft);
+  overflow-wrap: anywhere;
+}
+.setwarn {
+  color: var(--accent);
+}
+.clonebar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+.clonebar .field {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.clonerow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 6px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.clonerow:hover {
+  background: var(--hover);
+}
+.clonerow:focus-visible {
+  outline-offset: -2px;
+}
+.cloneabout {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+}
+.clonemeta {
+  flex: none;
+  font-size: 12px;
+}
+.clonemore {
+  margin-top: 10px;
+}
+.cloneprog {
+  overflow-wrap: anywhere;
+}

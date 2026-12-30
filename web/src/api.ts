@@ -1,4 +1,4 @@
-import type { AiInfo, AiRequest, AiResult, AiSettings, CommitInfo, ContextDraft, ContextView, ContextWarning, FileContent, FileDiff, FileList, FsResp, GraphPage, Layout, Op, Refs, StateResp, Status, TreeResp } from "./types";
+import type { AiInfo, AiRequest, AiResult, AiSettings, CloneJob, CommitInfo, Connection, ConnectionKind, ConnectOptions, ContextDraft, ContextView, ContextWarning, FileContent, FileDiff, FileList, FsResp, GraphPage, Layout, Op, Refs, RemoteRepo, StateResp, Status, TreeResp } from "./types";
 
 export class ApiError extends Error {
   code: string;
@@ -59,6 +59,8 @@ const q = (o: Record<string, string | number | undefined>) =>
     .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
     .join("&");
 
+type AgentCheck = { id: string; ready: boolean; hint: string };
+
 export const api = {
   context: (id: string) => req<ContextView>("GET", `/api/repos/${id}/context`),
   saveContext: (id: string, content: string, baseHash: string) => req<ContextView>("PUT", `/api/repos/${id}/context`, { content, baseHash }),
@@ -91,5 +93,17 @@ export const api = {
   aiProviders: (refresh = false) => req<AiInfo>("GET", `/api/ai/providers${refresh ? "?refresh=1" : ""}`),
   aiSettings: (s: AiSettings) => req<AiSettings>("PUT", "/api/ai/settings", s),
   ai: (id: string, body: AiRequest, signal?: AbortSignal) => req<AiResult>("POST", `/api/repos/${id}/ai`, body, signal),
+  agentAdd: (a: { preset: string } | { name: string; command: string }) => req<AgentCheck>("POST", "/api/ai/agents", a),
+  agentCheck: (id: string) => req<AgentCheck>("POST", `/api/ai/agents/${id}/check`),
+  agentLogin: (id: string) => req<AgentCheck>("POST", `/api/ai/agents/${id}/login`),
+  agentRemove: (id: string) => req<{ ok: boolean }>("DELETE", `/api/ai/agents/${id}`),
+  connections: () => req<{ connections: Connection[] }>("GET", "/api/connections"),
+  connectOptions: (kind: ConnectionKind, url: string) => req<ConnectOptions>("GET", `/api/connections/options?${q({ kind, url })}`),
+  connect: (b: { kind: ConnectionKind; url: string; method: "token" | "cli"; token?: string }) => req<Connection>("POST", "/api/connections", b),
+  updateConnection: (id: string, useGit: boolean) => req<Connection>("PUT", `/api/connections/${id}`, { useGit }),
+  removeConnection: (id: string) => req<{ ok: boolean }>("DELETE", `/api/connections/${id}`),
+  connectionRepos: (id: string, search: string, page: number) => req<{ repos: RemoteRepo[]; more: boolean }>("GET", `/api/connections/${id}/repos?${q({ q: search, page })}`),
+  clone: (id: string, b: { repo: string; workspace: string; folder: string }) => req<{ id: string }>("POST", `/api/connections/${id}/clone`, b),
+  cloneStatus: (id: string) => req<CloneJob>("GET", `/api/clones/${id}`),
   op: (id: string, op: Op) => req<{ ok: boolean; output: string }>("POST", `/api/repos/${id}/op`, op),
 };

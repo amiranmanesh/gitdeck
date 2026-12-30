@@ -2,6 +2,18 @@
 
 All notable changes to GitDeck are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+- **Accounts**: connect GitHub, GitLab and self-hosted servers (GitLab, GitHub Enterprise) with an access token, created from a link with everything filled in, or with the login of `gh` / `glab`. Tokens are kept in the macOS keychain.
+- **Clone** a repository from a connected account into one of your folders, with search and progress.
+- **Fetch, pull and push over HTTPS** use the connected account, per account and only for its server.
+- **More AI providers** over the Agent Client Protocol (ACP): Antigravity, Gemini CLI, GitHub Copilot, OpenCode and custom commands, with a check, sign-in from the app where the tool offers it, and the models of each tool.
+- **Settings** window for accounts and AI (gear in the sidebar, `Cmd+,`, and **Settings…** in the app menu).
+
+### Fixed
+- `Escape` in a question on top of another window closes the question only.
+
 ## [0.1.0] - 2026-12-29
 
 First public release.

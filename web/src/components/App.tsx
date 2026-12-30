@@ -1,4 +1,5 @@
 import { useEffect } from "preact/hooks";
+import { cloneFrom, openSettings, settingsTab } from "../accounts";
 import { useMedia } from "../hooks";
 import { WIDE, connection, current, detailCollapsed, detailOpen, detailW, loaded, repos, scanning, session, sidebarOpen, switcherOpen, tab, workspaces } from "../store";
 import { dialog, folderPicker, menu } from "../ui";
@@ -7,12 +8,14 @@ import { ContextEditor } from "./ContextEditor";
 import { contextFor } from "../ai";
 import { Branches } from "./Branches";
 import { Changes } from "./Changes";
+import { CloneWindow } from "./Clone";
 import { Detail } from "./Detail";
 import { Files } from "./Files";
 import { GraphView } from "./GraphView";
 import { Icon } from "./Icon";
 import { Login } from "./Login";
 import { ConnectionBanner, Dialog, FolderPicker, MenuLayer, Switcher, Toasts } from "./Overlays";
+import { Settings } from "./Settings";
 import { addFolder, Sidebar } from "./Sidebar";
 import { Toolbar } from "./Toolbar";
 
@@ -69,7 +72,10 @@ export function App() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         switcherOpen.value = !switcherOpen.value;
-      } else if (e.key === "Escape" && !aiModal.value && !contextFor.value && !dialog.value && !menu.value && !folderPicker.value && !switcherOpen.value) {
+      } else if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+        e.preventDefault();
+        openSettings();
+      } else if (e.key === "Escape" && !aiModal.value && !contextFor.value && !settingsTab.value && cloneFrom.value === null && !dialog.value && !menu.value && !folderPicker.value && !switcherOpen.value) {
         if (detailOpen.value) detailOpen.value = false;
         else if (sidebarOpen.value) sidebarOpen.value = false;
       }
@@ -114,6 +120,8 @@ export function App() {
       {hasDetail && detailOpen.value && <div class="detailscrim" onClick={() => (detailOpen.value = false)} />}
       <AiModal />
       <ContextEditor />
+      <Settings />
+      <CloneWindow />
       <Dialog />
       <MenuLayer />
       <Switcher />

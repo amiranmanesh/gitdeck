@@ -4,7 +4,6 @@ package server
 
 import (
 	"context"
-	"gitdeck/internal/ai"
 	"io/fs"
 	"log"
 	"mime"
@@ -14,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"gitdeck/internal/accounts"
+	"gitdeck/internal/ai"
 	"gitdeck/internal/config"
 	"gitdeck/internal/watch"
 )
@@ -37,10 +38,12 @@ type Server struct {
 	authRequired bool
 	throttle     *throttle
 
-	ai      *ai.Service
-	reg     *Registry
-	hub     *Hub
-	watcher *watch.Manager
+	ai       *ai.Service
+	accounts *accounts.Service
+	clones   clones
+	reg      *Registry
+	hub      *Hub
+	watcher  *watch.Manager
 
 	syncMu  sync.Mutex
 	sem     chan struct{}
@@ -65,6 +68,7 @@ func New(o Options) *Server {
 	s.authRequired = !s.loopback
 	s.hub = newHub(s.setFull)
 	s.ai = newAI(o.Cfg)
+	s.accounts = accounts.New(o.Cfg)
 	return s
 }
 

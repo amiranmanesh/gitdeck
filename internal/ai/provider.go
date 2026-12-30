@@ -11,8 +11,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
+
+	"gitdeck/internal/findbin"
 )
 
 // Error codes the HTTP layer turns into status codes.
@@ -48,7 +51,11 @@ type ProviderInfo struct {
 	Version   string  `json:"version,omitempty"`
 	Hint      string  `json:"hint,omitempty"`
 	Models    []Model `json:"models"`
+	ACP       bool    `json:"acp,omitempty"`      // added by the user, can be removed
+	Command   string  `json:"command,omitempty"`  // ACP: how it is started
+	CanLogin  bool    `json:"canLogin,omitempty"` // ACP: GitDeck can open its browser sign-in
 	path      string
+	args      []string            // ACP: arguments of the command
 	levels    map[string][]string // codex: model -> supported reasoning levels
 }
 
@@ -56,33 +63,6 @@ var modelRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$`)
 
 // ValidModel accepts "" (default) or a conservative model name that cannot be mistaken for a flag.
 func ValidModel(m string) bool { return m == "" || modelRe.MatchString(m) }
-
-var extraDirs = []string{"/opt/homebrew/bin", "/usr/local/bin", ".local/bin", ".claude/local", ".npm-global/bin", ".bun/bin", ".volta/bin"}
-
-// findBinary locates a CLI: explicit override first, then PATH, then the usual install dirs
-// (a LaunchAgent starts with a short PATH).
-func findBinary(name, override string) string {
-	if override != "" {
-		if fi, err := os.Stat(override); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
-			return override
-		}
-		return ""
-	}
-	if p, err := exec.LookPath(name); err == nil {
-		return p
-	}
-	home, _ := os.UserHomeDir()
-	for _, d := range extraDirs {
-		if !filepath.IsAbs(d) {
-			d = filepath.Join(home, d)
-		}
-		p := filepath.Join(d, name)
-		if fi, err := os.Stat(p); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
-			return p
-		}
-	}
-	return ""
-}
 
 // cleanEnv drops API-key variables so the CLIs fall back to their own subscription login,
 // and makes sure node based CLIs can find node next to them.
@@ -120,13 +100,24 @@ func cleanEnv(bin string) []string {
 	return env
 }
 
+// capBuf keeps the first max bytes. It is locked because an agent still writes to its
+// stderr while a failure is being reported.
 type capBuf struct {
+	mu  sync.Mutex
 	b   bytes.Buffer
 	max int
 	cut bool
 }
 
+func (c *capBuf) String() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.b.String()
+}
+
 func (c *capBuf) Write(p []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if room := c.max - c.b.Len(); room > 0 {
 		if len(p) > room {
 			c.b.Write(p[:room])
@@ -155,7 +146,7 @@ func execCLI(ctx context.Context, bin, dir, stdin string, args ...string) (stdou
 	so.max, se.max = 4<<20, 16<<10
 	cmd.Stdout, cmd.Stderr = &so, &se
 	err = cmd.Run()
-	return so.b.String(), se.b.String(), err
+	return so.String(), se.String(), err
 }
 
 // errText picks the useful part of a CLI's stderr: its "ERROR:" lines (de-duplicated) when it has
@@ -190,7 +181,7 @@ func detectClaude(ctx context.Context, override, dir string) ProviderInfo {
 	p := ProviderInfo{ID: "claude", Name: "Claude Code", Models: []Model{
 		{"", "Default"}, {"fable", "Fable"}, {"opus", "Opus"}, {"sonnet", "Sonnet"}, {"haiku", "Haiku (fastest)"},
 	}}
-	p.path = findBinary("claude", override)
+	p.path = findbin.Find("claude", override)
 	if p.path == "" {
 		p.Hint = "Install Claude Code, then run `claude` once and sign in with /login."
 		return p
@@ -216,7 +207,7 @@ func detectClaude(ctx context.Context, override, dir string) ProviderInfo {
 
 func detectCodex(ctx context.Context, override, dir string) ProviderInfo {
 	p := ProviderInfo{ID: "codex", Name: "Codex (GPT)", Models: []Model{{"", "Default"}}}
-	p.path = findBinary("codex", override)
+	p.path = findbin.Find("codex", override)
 	if p.path == "" {
 		p.Hint = "Install the Codex CLI, then run `codex login`."
 		return p
@@ -385,6 +376,9 @@ func runProvider(ctx context.Context, p ProviderInfo, workDir, prompt, model, ef
 }
 
 func runCLI(ctx context.Context, p ProviderInfo, workDir, prompt, model, effort string) (string, error) {
+	if p.ACP {
+		return runACP(ctx, p, workDir, prompt, model, effort)
+	}
 	switch p.ID {
 	case "claude":
 		out, se, err := execCLI(ctx, p.path, workDir, prompt, claudeArgs(model, effort)...)

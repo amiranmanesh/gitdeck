@@ -206,7 +206,47 @@ export interface Op {
   [k: string]: unknown;
 }
 
-// ---- AI (local Claude Code / Codex CLIs) --------------------------------------
+// ---- accounts on GitHub and GitLab ---------------------------------------------
+
+export type ConnectionKind = "github" | "gitlab";
+
+export interface Connection {
+  id: string;
+  kind: ConnectionKind;
+  url: string;
+  login: string;
+  name: string;
+  method: "token" | "cli";
+  useGit: boolean;
+}
+
+/** The page that creates a token on one server, and whether gh or glab is signed in to it. */
+export interface ConnectOptions {
+  url: string;
+  cli: string;
+  cliFound: boolean;
+  cliReady: boolean;
+  tokenUrl: string;
+}
+
+export interface RemoteRepo {
+  fullName: string;
+  name: string;
+  about?: string;
+  private?: boolean;
+  archived?: boolean;
+  updated?: string;
+}
+
+export interface CloneJob {
+  id: string;
+  status: "running" | "done" | "error";
+  progress?: string;
+  error?: string;
+  repoId?: string;
+}
+
+// ---- AI (command line tools on this Mac) ---------------------------------------
 
 export interface AiModel {
   id: string;
@@ -214,17 +254,28 @@ export interface AiModel {
 }
 
 export interface AiProvider {
-  id: "claude" | "codex";
+  id: string;
   name: string;
   installed: boolean;
   loggedIn: boolean;
   version?: string;
   hint?: string;
   models: AiModel[];
+  acp?: boolean; // added by the user
+  canLogin?: boolean;
+}
+
+/** An ACP agent GitDeck knows how to start. */
+export interface AiPreset {
+  id: string;
+  name: string;
+  about: string;
+  install: string;
+  installed: boolean;
 }
 
 export interface AiSettings {
-  provider: "" | "claude" | "codex";
+  provider: string; // "" = the first one that is ready
   model: string;
   lang: "en" | "fa";
   style: "auto" | "conventional" | "plain";
@@ -233,6 +284,8 @@ export interface AiSettings {
 export interface AiInfo {
   providers: AiProvider[];
   settings: AiSettings;
+  presets: AiPreset[];
+  customAllowed: boolean;
 }
 
 export interface AiRequest {

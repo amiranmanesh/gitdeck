@@ -16,6 +16,8 @@ import (
 // Settings are the user's choices (a copy of config.AISettings, to keep this package standalone).
 type Settings struct {
 	Provider, Model, Lang, Style, ClaudePath, CodexPath string
+
+	Agents []Agent // added by the user, spoken to over ACP
 }
 
 // Request is one AI job.
@@ -126,9 +128,20 @@ var jsFunctions = "diff.gitdeckjs.xfuncname=" + strings.Join([]string{
 
 const provTTL = 45 * time.Second
 
-// Providers lists the CLIs with their state; the answer is cached briefly.
+// Providers lists the AI tools with their state. Claude Code and Codex are asked and
+// cached briefly; for ACP agents the result of the last check is used.
 func (s *Service) Providers(ctx context.Context, force bool) []ProviderInfo {
 	st := s.Settings()
+	out := s.builtin(ctx, st, force)
+	for _, a := range st.Agents {
+		if len(a.Command) > 0 {
+			out = append(out, detectAgent(a))
+		}
+	}
+	return out
+}
+
+func (s *Service) builtin(ctx context.Context, st Settings, force bool) []ProviderInfo {
 	key := st.ClaudePath + "|" + st.CodexPath
 	s.mu.Lock()
 	if !force && s.provs != nil && s.provKey == key && time.Since(s.provAt) < provTTL {
@@ -181,8 +194,8 @@ func (s *Service) pick(ctx context.Context, want string) (ProviderInfo, error) {
 			return p, nil
 		}
 	}
-	hint := "Install and sign in to Claude Code (`claude`, then /login) or Codex (`codex login`)."
-	return ProviderInfo{}, &Error{Code: CodeUnavailable, Msg: "No AI command line tool is ready: neither Claude Code nor Codex is installed and signed in.", Hint: hint}
+	hint := "Open AI settings and sign in to Claude Code or Codex, or add a provider such as Antigravity."
+	return ProviderInfo{}, &Error{Code: CodeUnavailable, Msg: "No AI provider is ready.", Hint: hint}
 }
 
 func effortFor(task, mode string) string {

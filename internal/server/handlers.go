@@ -46,8 +46,21 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/repos/{id}/file", s.repo(s.handleFile))
 	mux.HandleFunc("POST /api/repos/{id}/op", s.repo(s.handleOp))
 
+	mux.HandleFunc("GET /api/connections", s.handleConnections)
+	mux.HandleFunc("GET /api/connections/options", s.handleConnectOptions)
+	mux.HandleFunc("POST /api/connections", s.handleConnect)
+	mux.HandleFunc("PUT /api/connections/{id}", s.handleConnectionUpdate)
+	mux.HandleFunc("DELETE /api/connections/{id}", s.handleConnectionRemove)
+	mux.HandleFunc("GET /api/connections/{id}/repos", s.handleConnectionRepos)
+	mux.HandleFunc("POST /api/connections/{id}/clone", s.handleClone)
+	mux.HandleFunc("GET /api/clones/{id}", s.handleCloneStatus)
+
 	mux.HandleFunc("GET /api/ai/providers", s.handleAIProviders)
 	mux.HandleFunc("PUT /api/ai/settings", s.handleAISettings)
+	mux.HandleFunc("POST /api/ai/agents", s.handleAgentAdd)
+	mux.HandleFunc("POST /api/ai/agents/{id}/check", s.handleAgentCheck)
+	mux.HandleFunc("POST /api/ai/agents/{id}/login", s.handleAgentLogin)
+	mux.HandleFunc("DELETE /api/ai/agents/{id}", s.handleAgentRemove)
 	mux.HandleFunc("POST /api/repos/{id}/ai", s.repo(s.handleAI))
 	mux.HandleFunc("GET /api/repos/{id}/context", s.repo(s.handleContext))
 	mux.HandleFunc("PUT /api/repos/{id}/context", s.repo(s.handleContextSave))
@@ -450,9 +463,17 @@ func (s *Server) handleRefs(w http.ResponseWriter, r *http.Request, e *RepoEntry
 	writeJSON(w, http.StatusOK, refs)
 }
 
-func opTimeout(name string) time.Duration {
-	switch name {
+// usesNetwork reports whether an operation talks to a remote.
+func usesNetwork(op string) bool {
+	switch op {
 	case "fetch", "pull", "push", "push-tag", "remote-branch-delete", "remote-tag-delete":
+		return true
+	}
+	return false
+}
+
+func opTimeout(name string) time.Duration {
+	if usesNetwork(name) {
 		return 3 * time.Minute
 	}
 	return 60 * time.Second
@@ -470,7 +491,14 @@ func (s *Server) handleOp(w http.ResponseWriter, r *http.Request, e *RepoEntry) 
 	// One write at a time per repo: git's own index lock would otherwise fail the second request.
 	e.mu.Lock()
 	ctx, cancel := context.WithTimeout(s.ctx, opTimeout(op.Name))
-	out, err := e.Repo().Do(ctx, op)
+	repo, out := e.Repo(), ""
+	var err error
+	if usesNetwork(op.Name) {
+		repo.Config, err = s.accounts.GitConfig(repo.RemoteURLs(ctx))
+	}
+	if err == nil {
+		out, err = repo.Do(ctx, op)
+	}
 	cancel()
 	e.mu.Unlock()
 	s.afterWrite(e)

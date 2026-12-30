@@ -1,6 +1,6 @@
-// Package ai asks the Claude Code and Codex command line tools that are already
-// installed and signed in on this Mac to summarise changes. No API keys are
-// involved: the CLIs use their own logins.
+// Package ai asks AI command line tools that are already installed and signed in on
+// this Mac to summarise changes: Claude Code, Codex and any agent that speaks the
+// Agent Client Protocol. No API keys are involved: the tools use their own logins.
 package ai
 
 import (

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { settingsTab } from "../accounts";
 import { aiInfo, contextFor, loadAi, modelLabel, ready } from "../ai";
 import { api, ApiError } from "../api";
 import { bumpTick, repos, toast } from "../store";
@@ -210,7 +211,7 @@ function Editor({ repoId }: { repoId: string }) {
   useEffect(() => {
     // capture phase: a dialog or menu on top is still open while this runs
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || dialog.value || menu.value) return;
+      if (e.key !== "Escape" || dialog.value || menu.value || settingsTab.value) return;
       e.stopPropagation(); // the review window under this one must stay open
       void closeRef.current();
     };
